@@ -28,6 +28,9 @@ package-lock.json
 .env.*.local
 .eslintcache
 
+# generated media outputs
+output/
+
 logs
 *.log
 npm-debug.log*

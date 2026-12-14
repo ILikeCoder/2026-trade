@@ -7,10 +7,17 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export type InstrumentType = 'STOCK' | 'OPTION' | 'CBBC';
+export type AccountType = 'MAIN' | 'SUB';
+
 @Entity('trade_order')
 export class TradeOrder {
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Index()
+  @Column({ default: 'MAIN' })
+  accountType: AccountType;
 
   @Index({ unique: true })
   @Column()
@@ -19,8 +26,13 @@ export class TradeOrder {
   @Column()
   market: string;
 
+  @Index()
   @Column()
   symbol: string;
+
+  @Index()
+  @Column({ nullable: true })
+  underlyingSymbol?: string;
 
   @Column()
   stockName: string;
@@ -41,7 +53,19 @@ export class TradeOrder {
   amount: number;
 
   @Column({ nullable: true })
-  instrumentType?: 'STOCK' | 'OPTION';
+  instrumentType?: InstrumentType;
+
+  @Column({ type: 'int', default: 1 })
+  contractMultiplier: number;
+
+  @Column({ nullable: true })
+  orderStatus?: string;
+
+  @Column({ nullable: true })
+  orderTag?: string;
+
+  @Column({ nullable: true })
+  orderType?: string;
 
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   feeTotal: number | null;

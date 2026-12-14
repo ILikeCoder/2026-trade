@@ -44,7 +44,7 @@ function formatDateTime(date) {
   const pad = (n) => String(n).padStart(2, '0');
 
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-    d.getHours()
+    d.getHours(),
   )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
@@ -132,7 +132,7 @@ function buildRowFromOrderDetail(d, market) {
       group.fees.map((f) => ({
         code: f.code,
         amount: Number(f.amount),
-      }))
+      })),
     ) ?? [];
 
   const feeSum = (code) =>

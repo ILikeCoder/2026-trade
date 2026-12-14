@@ -18,6 +18,8 @@ async function bootstrap() {
      2️⃣ 设置全局 API 前缀
   ========================= */
   app.setGlobalPrefix('api');
-  await app.listen(3000);
+  const port = Number(process.env.PORT ?? 3000);
+  await app.listen(port);
+  console.log(`Trade backend is running on http://localhost:${port}/api`);
 }
 bootstrap();

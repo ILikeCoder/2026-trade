@@ -14,6 +14,10 @@ export class TradeOrderFee {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Index()
+  @Column({ default: 'MAIN' })
+  accountType: 'MAIN' | 'SUB';
+
   @Column()
   orderId: string; // 对应 trade_order.orderId（逻辑外键）
 

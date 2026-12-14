@@ -14,7 +14,7 @@
     "strictPropertyInitialization": false,
     "rootDir": "./src",
     "outDir": "./dist",
-    "types": ["node"]
+    "types": ["node", "jest"]
   },
   "include": ["src", "prisma.config.ts"],
   "exclude": ["node_modules", "dist"]

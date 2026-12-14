@@ -1,4 +1,3 @@
-// src/trade-order/dto/query-trade-order.dto.ts
 import { IsOptional, IsString, IsNumberString } from 'class-validator';
 
 export class QueryTradeOrderDto {
@@ -12,14 +11,19 @@ export class QueryTradeOrderDto {
 
   @IsOptional()
   @IsString()
-  market?: string;
+  account?: string; // 'COMBINED' | 'MAIN' | 'SUB'
 
   @IsOptional()
   @IsString()
-  instrumentType?: string;
+  market?: string; // 'ALL' | 'US' | 'HK'
+
   @IsOptional()
   @IsString()
-  side?: string;
+  instrumentType?: string; // 'STOCK' | 'OPTION' | 'CBBC'
+
+  @IsOptional()
+  @IsString()
+  side?: string; // 'BUY' | 'SELL'
 
   @IsOptional()
   @IsString()
@@ -27,9 +31,29 @@ export class QueryTradeOrderDto {
 
   @IsOptional()
   @IsString()
+  underlyingSymbol?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsString()
   startAt?: string; // YYYY-MM-DD or ISO
 
   @IsOptional()
   @IsString()
-  endAt?: string;
+  endAt?: string; // YYYY-MM-DD or ISO
+
+  @IsOptional()
+  @IsString()
+  usdToHkd?: string;
+
+  @IsOptional()
+  @IsString()
+  includeShortInterest?: string;
+
+  @IsOptional()
+  @IsString()
+  includeSplitResidual?: string;
 }

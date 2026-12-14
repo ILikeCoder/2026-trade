@@ -5,15 +5,16 @@ const routes: RouteRecordRaw[] = [
     meta: {
       icon: 'mdi:swap-horizontal',
       keepAlive: true,
-      order: 1000,
-      title: '交易记录',
+      order: -2,
+      title: '交易复盘',
     },
     name: 'Demos',
     path: '/demos',
     children: [
       {
         meta: {
-          title: '订单列表',
+          affixTab: true,
+          title: '盈亏总览与复盘',
         },
         path: 'orders',
         name: 'TradeOrders',

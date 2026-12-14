@@ -1,32 +1,110 @@
+import type {
+  AccountMode,
+  FundingResponse,
+  InterestResponse,
+  MarketFilter,
+  ReconcileResponse,
+  TradeOrderItem,
+  TradeOverviewResponse,
+  UnderlyingDetailResponse,
+  UnderlyingsResponse,
+} from '../types';
+
 import { requestClient } from '#/api/request';
 
-export const getTradeOrders = (params: any) =>
-  requestClient.get('/trade-orders/list', {
+export const getTradeOverview = (params?: {
+  account?: AccountMode;
+  endAt?: string;
+  startAt?: string;
+  usdToHkd?: number;
+}) =>
+  requestClient.get<TradeOverviewResponse>('/trade-orders/overview', {
     params,
   });
 
-export const getTradeOrderSummary = (params: any) =>
-  requestClient.get('/trade-orders/summary', { params });
+export const getTradeFunding = (params?: {
+  endAt?: string;
+  startAt?: string;
+  usdToHkd?: number;
+}) =>
+  requestClient.get<FundingResponse>('/trade-orders/funding', {
+    params,
+  });
 
-export const syncHistory = (params: any) =>
+export const getTradeInterest = (params?: {
+  account?: AccountMode;
+  endAt?: string;
+  startAt?: string;
+  usdToHkd?: number;
+}) =>
+  requestClient.get<InterestResponse>('/trade-orders/interest', {
+    params,
+  });
+
+export const getTradeUnderlyings = (params?: {
+  account?: AccountMode;
+  endAt?: string;
+  market?: MarketFilter;
+  search?: string;
+  startAt?: string;
+}) =>
+  requestClient.get<UnderlyingsResponse>('/trade-orders/underlyings', {
+    params,
+  });
+
+export const getUnderlyingDetail = (params: {
+  account?: AccountMode;
+  endAt?: string;
+  startAt?: string;
+  underlyingSymbol: string;
+}) =>
+  requestClient.get<UnderlyingDetailResponse>(
+    '/trade-orders/underlying-detail',
+    {
+      params,
+    },
+  );
+
+export const getTradeOrders = (params: {
+  account?: AccountMode;
+  endAt?: string;
+  instrumentType?: string;
+  market?: MarketFilter;
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  side?: string;
+  startAt?: string;
+  symbol?: string;
+  underlyingSymbol?: string;
+}) =>
+  requestClient.get<{
+    items: TradeOrderItem[];
+    page: number;
+    pageSize: number;
+    total: number;
+  }>('/trade-orders/list', {
+    params,
+  });
+
+export const syncHistory = (params: {
+  account?: 'ALL' | 'MAIN' | 'SUB';
+  endAt?: string;
+  market: 'ALL' | 'HK' | 'US';
+  mode?: 'full' | 'incremental';
+  startAt?: string;
+}) =>
   requestClient.get('/sync/history', {
     params,
-    timeout: 2 * 60 * 1000,
+    timeout: 10 * 60 * 1000,
   });
 
-export function getQuotes(symbols: string[]) {
-  return requestClient.get('/quotes', {
-    params: {
-      symbols: symbols.join(','),
-    },
+export const syncCashEvents = () =>
+  requestClient.get('/sync/cash-events', {
+    timeout: 5 * 60 * 1000,
   });
-}
 
-export function getTradeSymbolOptions(params: {
-  instrumentType: 'OPTION' | 'STOCK';
-  market: 'HK' | 'US';
-}) {
-  return requestClient.get('/trade-orders/symbol-options', {
-    params,
+export const reconcilePositions = (account?: 'MAIN' | 'SUB') =>
+  requestClient.get<ReconcileResponse>('/sync/reconcile', {
+    params: account ? { account } : undefined,
   });
-}

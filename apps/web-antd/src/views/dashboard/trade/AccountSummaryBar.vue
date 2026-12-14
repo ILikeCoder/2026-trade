@@ -9,7 +9,8 @@ defineProps<{
   };
 }>();
 
-function money(v: number) {
+function money(v: number | undefined) {
+  if (v === undefined || v === null) return '0.00';
   return v.toLocaleString(undefined, { minimumFractionDigits: 2 });
 }
 
