@@ -42,6 +42,8 @@ const filteredItems = computed(() => {
 const summaryDisplay = computed(() => {
   if (!props.funding) return null;
   const s = props.funding.summary;
+  const rate = props.funding.usdToHkd || 7.78;
+  const assetHkd = props.overview?.assetLedger?.allAccountsAssetPnlHkd ?? null;
   if (displayCurrency.value === 'USD') {
     return {
       currency: 'USD',
@@ -51,6 +53,7 @@ const summaryDisplay = computed(() => {
       netTransfer: s.combinedUsd.netTransfer,
       totalNetInflow: s.combinedUsd.totalNetInflow,
       tradePnl: props.overview?.combinedUsd.totalPnl ?? 0,
+      assetPnl: assetHkd !== null ? Number((assetHkd / rate).toFixed(2)) : null,
     };
   }
   return {
@@ -61,6 +64,7 @@ const summaryDisplay = computed(() => {
     netTransfer: s.combinedHkd.netTransfer,
     totalNetInflow: s.combinedHkd.totalNetInflow,
     tradePnl: props.overview?.combinedHkd.totalPnl ?? 0,
+    assetPnl: assetHkd,
   };
 });
 
@@ -207,7 +211,11 @@ function getCumulativeNet(record: FundingRecordItem): number {
           class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-500/25 dark:bg-indigo-500/10"
         >
           <div class="text-xs text-indigo-700 dark:text-indigo-300">
-            净投入本金（入金-出金+划转）
+            净投入本金{{
+              summaryDisplay.netTransfer !== 0
+                ? '（= 入金 - 出金 + 划转）'
+                : '（= 入金 - 出金）'
+            }}
           </div>
           <div
             class="mt-1 text-xl font-bold text-indigo-700 dark:text-indigo-300"
@@ -231,21 +239,31 @@ function getCumulativeNet(record: FundingRecordItem): number {
           class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-800/70"
         >
           <div class="text-xs text-slate-500 dark:text-slate-400">
-            全市场交易总盈亏对照
+            {{
+              summaryDisplay.assetPnl !== null
+                ? '全账户资产实亏对照（含利息/返现）'
+                : '全市场交易总盈亏对照'
+            }}
           </div>
           <div
             class="mt-1 text-xl font-bold"
-            :class="pnlClass(summaryDisplay.tradePnl)"
+            :class="pnlClass(summaryDisplay.assetPnl ?? summaryDisplay.tradePnl)"
           >
+            {{
+              formatSignedMoney(
+                summaryDisplay.assetPnl ?? summaryDisplay.tradePnl,
+                summaryDisplay.currency,
+              )
+            }}
+          </div>
+          <div class="mt-0.5 text-[11px] text-slate-400">
+            其中纯交易盈亏
             {{
               formatSignedMoney(
                 summaryDisplay.tradePnl,
                 summaryDisplay.currency,
               )
-            }}
-          </div>
-          <div class="mt-0.5 text-xs text-slate-400">
-            按 1 USD = {{ funding.usdToHkd }} HKD 折算
+            }}（1 USD = {{ funding.usdToHkd }} HKD）
           </div>
         </div>
       </div>

@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { TradeOrder } from './entities/trade-order.entity';
+import {
+  normalizeBrokerFilter,
+  TradeOrder,
+  type BrokerFilterType,
+} from './entities/trade-order.entity';
 import { TradeOrderFee } from './entities/trade-order-fee.entity';
 import { TradeCashEvent } from './entities/trade-cash-event.entity';
 import { TradeFundingRecord } from './entities/trade-funding-record.entity';
@@ -20,6 +24,7 @@ import {
   type QuoteMap,
   type UnderlyingSummary,
 } from './pnl-engine';
+import { buildHindsightReview } from './hindsight-review';
 import {
   normalizeSymbol,
   roundHalfUp,
@@ -100,6 +105,7 @@ export class TradeOrderService {
     const includeShortInterest = query.includeShortInterest === 'true';
     const includeSplitResidual = query.includeSplitResidual !== 'false';
 
+    const broker = normalizeBrokerFilter(query.broker);
     const accountFilter =
       query.account === 'MAIN' || query.account === 'SUB'
         ? query.account
@@ -107,6 +113,9 @@ export class TradeOrderService {
 
     // 注意：为准确计算期初持仓成本，始终拉取 <= endDate 的完整历史订单做回放
     const orderQb = this.repo.createQueryBuilder('o');
+    if (broker !== 'ALL') {
+      orderQb.andWhere('o.broker = :broker', { broker });
+    }
     if (accountFilter) {
       orderQb.andWhere('o.accountType = :account', { account: accountFilter });
     }
@@ -124,6 +133,9 @@ export class TradeOrderService {
     orderQb.orderBy('o.tradeTime', 'ASC').addOrderBy('o.id', 'ASC');
 
     const cashQb = this.cashEventRepo.createQueryBuilder('c');
+    if (broker !== 'ALL') {
+      cashQb.andWhere('c.broker = :broker', { broker });
+    }
     if (accountFilter) {
       cashQb.andWhere('c.accountType = :account', { account: accountFilter });
     }
@@ -268,12 +280,14 @@ export class TradeOrderService {
      手续费分项汇总
   ============================ */
   private async queryFeeBreakdown(params: {
+    broker?: BrokerFilterType;
     account?: string;
     market?: string;
     underlyingSymbol?: string;
     startDate?: Date;
     endDate?: Date;
   }) {
+    const broker = params.broker ?? 'LONGPORT';
     const qb = this.feeRepo
       .createQueryBuilder('f')
       .innerJoin(TradeOrder, 'o', 'o.orderId = f.orderId')
@@ -283,6 +297,9 @@ export class TradeOrderService {
       .addSelect('MAX(f.currency)', 'currency')
       .addSelect('COUNT(f.id)', 'count')
       .addSelect('SUM(f.amount)', 'amount');
+    if (broker !== 'ALL') {
+      qb.andWhere('o.broker = :broker', { broker });
+    }
 
     if (params.account === 'MAIN' || params.account === 'SUB') {
       qb.andWhere('o.accountType = :account', { account: params.account });
@@ -327,6 +344,9 @@ export class TradeOrderService {
       .where('c.eventType IN (:...types)', {
         types: ['DIVIDEND_FEE', 'CORP_ACTION_FEE'],
       });
+    if (broker !== 'ALL') {
+      cashFeeQb.andWhere('c.broker = :broker', { broker });
+    }
 
     if (params.account === 'MAIN' || params.account === 'SUB') {
       cashFeeQb.andWhere('c.accountType = :account', {
@@ -392,13 +412,18 @@ export class TradeOrderService {
      1️⃣ 全市场总览（美股 + 港股 + 汇率折算合计 + 手续费明细）
   ============================ */
   async overview(query: QueryTradeOrderDto) {
+    const broker = normalizeBrokerFilter(query.broker);
     const rate = Number(query.usdToHkd) > 0
       ? Number(query.usdToHkd)
       : DEFAULT_USD_TO_HKD;
     const accountParam =
-      query.account === 'MAIN' || query.account === 'SUB'
-        ? query.account
-        : 'COMBINED';
+      broker === 'ALL'
+        ? 'COMBINED'
+        : broker !== 'LONGPORT'
+          ? 'MAIN'
+          : query.account === 'MAIN' || query.account === 'SUB'
+            ? query.account
+            : 'COMBINED';
 
     const [
       { underlyings, startDate, endDate },
@@ -407,13 +432,15 @@ export class TradeOrderService {
     ] = await Promise.all([
       this.loadAndComputeUnderlyings({
         ...query,
+        broker,
         account: accountParam,
         market: 'ALL',
       }),
-      accountParam === 'SUB'
+      (broker !== 'LONGPORT' && broker !== 'ALL') || accountParam === 'SUB'
         ? Promise.resolve(null)
         : this.loadAndComputeUnderlyings({
             ...query,
+            broker,
             account: 'SUB',
             market: 'ALL',
           }),
@@ -422,6 +449,7 @@ export class TradeOrderService {
         : accountParam === 'COMBINED'
           ? this.loadAndComputeUnderlyings({
               ...query,
+              broker,
               account: 'MAIN',
               market: 'ALL',
             })
@@ -488,16 +516,19 @@ export class TradeOrderService {
     const [feeBreakdown, fundingRes, interestRes, ledgerRows] = await Promise.all(
       [
         this.queryFeeBreakdown({
+          broker,
           account: accountParam === 'COMBINED' ? undefined : accountParam,
           startDate,
           endDate,
         }),
         this.fundingSummary({
+          broker,
           startAt: query.startAt,
           endAt: query.endAt,
           usdToHkd: String(rate),
         }),
         this.interestSummary({
+          broker,
           account: accountParam === 'COMBINED' ? undefined : accountParam,
           startAt: query.startAt,
           endAt: query.endAt,
@@ -507,6 +538,7 @@ export class TradeOrderService {
           startDate,
           endDate,
           accountParam === 'COMBINED' ? undefined : accountParam,
+          broker,
         ),
       ],
     );
@@ -631,6 +663,7 @@ export class TradeOrderService {
     };
 
     return {
+      broker,
       account: accountParam,
       usdToHkd: rate,
       us,
@@ -652,12 +685,16 @@ export class TradeOrderService {
     startDate?: Date,
     endDate?: Date,
     account?: string,
+    broker: BrokerFilterType = 'LONGPORT',
   ) {
     const qb = this.cashEventRepo
       .createQueryBuilder('c')
       .where('c.eventType IN (:...types)', {
         types: ['IPO_HANDLING_FEE', 'MMF_FLOW', 'PROMO_REWARD', 'FX_CONVERSION'],
       });
+    if (broker !== 'ALL') {
+      qb.andWhere('c.broker = :broker', { broker });
+    }
     if (account === 'MAIN' || account === 'SUB') {
       qb.andWhere('c.accountType = :account', { account });
     }
@@ -674,6 +711,7 @@ export class TradeOrderService {
      融资 / 融券 / 打新利息统计
   ============================ */
   async interestSummary(query: QueryTradeOrderDto) {
+    const broker = normalizeBrokerFilter(query.broker);
     const rate =
       Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
     const startDate = parseStartDate(query.startAt);
@@ -689,6 +727,9 @@ export class TradeOrderService {
           'SBL_FEE',
         ],
       });
+    if (broker !== 'ALL') {
+      qb.andWhere('c.broker = :broker', { broker });
+    }
 
     if (query.account === 'MAIN' || query.account === 'SUB') {
       qb.andWhere('c.accountType = :account', { account: query.account });
@@ -823,12 +864,16 @@ export class TradeOrderService {
      出入金流水与充亏统计
   ============================ */
   async fundingSummary(query: QueryTradeOrderDto) {
+    const broker = normalizeBrokerFilter(query.broker);
     const rate =
       Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
     const startDate = parseStartDate(query.startAt);
     const endDate = parseEndDate(query.endAt);
 
     const qb = this.fundingRepo.createQueryBuilder('f');
+    if (broker !== 'ALL') {
+      qb.andWhere('f.broker = :broker', { broker });
+    }
     if (startDate) {
       qb.andWhere('f.eventTime >= :startAt', { startAt: startDate });
     }
@@ -1034,7 +1079,9 @@ export class TradeOrderService {
           new Date(b.eventTime).getTime() - new Date(a.eventTime).getTime(),
       );
 
+    const broker = normalizeBrokerFilter(query.broker);
     const feeBreakdown = await this.queryFeeBreakdown({
+      broker,
       account:
         query.account === 'MAIN' || query.account === 'SUB'
           ? query.account
@@ -1044,12 +1091,20 @@ export class TradeOrderService {
       endDate,
     });
 
+    const hindsightReview = buildHindsightReview(
+      summary,
+      summary.contracts,
+      orders,
+      cashEvents,
+    );
+
     return {
       summary,
       contracts: summary.contracts,
       cashEvents,
       orders,
       feeBreakdown,
+      hindsightReview,
     };
   }
 

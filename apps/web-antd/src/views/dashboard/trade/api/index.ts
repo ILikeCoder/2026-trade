@@ -1,5 +1,8 @@
 import type {
   AccountMode,
+  BrokerFilter,
+  BrokersStatusMap,
+  BrokerType,
   FundingResponse,
   InterestResponse,
   MarketFilter,
@@ -12,8 +15,12 @@ import type {
 
 import { requestClient } from '#/api/request';
 
+export const getBrokersStatus = () =>
+  requestClient.get<BrokersStatusMap>('/sync/brokers-status');
+
 export const getTradeOverview = (params?: {
   account?: AccountMode;
+  broker?: BrokerFilter;
   endAt?: string;
   startAt?: string;
   usdToHkd?: number;
@@ -23,6 +30,7 @@ export const getTradeOverview = (params?: {
   });
 
 export const getTradeFunding = (params?: {
+  broker?: BrokerFilter;
   endAt?: string;
   startAt?: string;
   usdToHkd?: number;
@@ -33,6 +41,7 @@ export const getTradeFunding = (params?: {
 
 export const getTradeInterest = (params?: {
   account?: AccountMode;
+  broker?: BrokerFilter;
   endAt?: string;
   startAt?: string;
   usdToHkd?: number;
@@ -43,6 +52,7 @@ export const getTradeInterest = (params?: {
 
 export const getTradeUnderlyings = (params?: {
   account?: AccountMode;
+  broker?: BrokerFilter;
   endAt?: string;
   market?: MarketFilter;
   search?: string;
@@ -54,6 +64,7 @@ export const getTradeUnderlyings = (params?: {
 
 export const getUnderlyingDetail = (params: {
   account?: AccountMode;
+  broker?: BrokerFilter;
   endAt?: string;
   startAt?: string;
   underlyingSymbol: string;
@@ -67,6 +78,7 @@ export const getUnderlyingDetail = (params: {
 
 export const getTradeOrders = (params: {
   account?: AccountMode;
+  broker?: BrokerFilter;
   endAt?: string;
   instrumentType?: string;
   market?: MarketFilter;
@@ -89,6 +101,7 @@ export const getTradeOrders = (params: {
 
 export const syncHistory = (params: {
   account?: 'ALL' | 'MAIN' | 'SUB';
+  broker?: BrokerType;
   endAt?: string;
   market: 'ALL' | 'HK' | 'US';
   mode?: 'full' | 'incremental';
@@ -104,7 +117,10 @@ export const syncCashEvents = () =>
     timeout: 5 * 60 * 1000,
   });
 
-export const reconcilePositions = (account?: 'MAIN' | 'SUB') =>
+export const reconcilePositions = (params?: {
+  account?: 'MAIN' | 'SUB';
+  broker?: BrokerType;
+}) =>
   requestClient.get<ReconcileResponse>('/sync/reconcile', {
-    params: account ? { account } : undefined,
+    params,
   });

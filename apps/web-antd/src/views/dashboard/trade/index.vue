@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import type {
   AccountMode,
+  BrokerFilter,
+  BrokersStatusMap,
   FundingResponse,
   InterestResponse,
   MarketFilter,
@@ -33,6 +35,7 @@ import {
 import { formatTime } from '#/utils/trade-format';
 
 import {
+  getBrokersStatus,
   getTradeFunding,
   getTradeInterest,
   getTradeOrders,
@@ -55,6 +58,7 @@ import FundingPanel from './FundingPanel.vue';
 import InterestPanel from './InterestPanel.vue';
 import OverviewPanel from './OverviewPanel.vue';
 import UnderlyingDetailView from './UnderlyingDetailView.vue';
+import UnderlyingPokerDeck from './UnderlyingPokerDeck.vue';
 
 const { RangePicker } = DatePicker;
 const { TabPane } = Tabs;
@@ -62,7 +66,21 @@ const { TabPane } = Tabs;
 /* =======================
  * 筛选状态
  * ======================= */
+const activeBroker = ref<BrokerFilter>('ALL');
 const accountMode = ref<AccountMode>('COMBINED');
+const brokersStatus = ref<BrokersStatusMap | null>(null);
+const currentBrokerStatus = computed(() =>
+  activeBroker.value === 'ALL'
+    ? null
+    : (brokersStatus.value?.[activeBroker.value] ?? null),
+);
+const effectiveAccountParam = computed<AccountMode>(() =>
+  activeBroker.value === 'ALL'
+    ? 'COMBINED'
+    : activeBroker.value === 'LONGPORT'
+      ? accountMode.value
+      : 'MAIN',
+);
 const activeMarket = ref<MarketFilter>('ALL');
 const selectedUnderlying = ref<string | undefined>(undefined);
 const dateRange = ref<[string, string] | undefined>(undefined);
@@ -76,6 +94,18 @@ const mainTab = ref<'FUNDING' | 'INTEREST' | 'ORDERS' | 'UNDERLYINGS'>(
 const underlyingQuickFilter = ref<
   'ALL' | 'DERIVATIVE' | 'DIVIDEND' | 'LOSS' | 'WIN'
 >('ALL');
+const VIEW_MODE_KEY = 'trade_underlyings_view_mode';
+const underlyingViewMode = ref<'POKER' | 'TABLE'>(
+  (typeof window !== 'undefined' &&
+    window.localStorage.getItem(VIEW_MODE_KEY) === 'TABLE')
+    ? 'TABLE'
+    : 'POKER',
+);
+watch(underlyingViewMode, (mode) => {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(VIEW_MODE_KEY, mode);
+  }
+});
 
 /* =======================
  * 数据状态
@@ -161,11 +191,20 @@ const displayedUnderlyings = computed(() => {
 /* =======================
  * 加载逻辑
  * ======================= */
+async function loadBrokersStatus() {
+  try {
+    brokersStatus.value = await getBrokersStatus();
+  } catch {
+    // 忽略连接状态探测异常
+  }
+}
+
 async function loadOverview() {
   loadingOverview.value = true;
   try {
     overview.value = await getTradeOverview({
-      account: accountMode.value,
+      account: effectiveAccountParam.value,
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       usdToHkd: usdToHkd.value,
@@ -179,6 +218,7 @@ async function loadFunding() {
   loadingFunding.value = true;
   try {
     fundingData.value = await getTradeFunding({
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       usdToHkd: usdToHkd.value,
@@ -192,7 +232,8 @@ async function loadInterest() {
   loadingInterest.value = true;
   try {
     interestData.value = await getTradeInterest({
-      account: accountMode.value,
+      account: effectiveAccountParam.value,
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       usdToHkd: usdToHkd.value,
@@ -206,7 +247,8 @@ async function loadUnderlyings() {
   loadingUnderlyings.value = true;
   try {
     const res = await getTradeUnderlyings({
-      account: accountMode.value,
+      account: effectiveAccountParam.value,
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       market: activeMarket.value,
       startAt: startAtParam.value,
@@ -216,7 +258,8 @@ async function loadUnderlyings() {
       allUnderlyingsForSelect.value = res.items;
     } else {
       const allRes = await getTradeUnderlyings({
-        account: accountMode.value,
+        account: effectiveAccountParam.value,
+        broker: activeBroker.value,
         endAt: endAtParam.value,
         market: 'ALL',
         startAt: startAtParam.value,
@@ -232,7 +275,8 @@ async function loadDetail(symbol: string) {
   loadingDetail.value = true;
   try {
     underlyingDetail.value = await getUnderlyingDetail({
-      account: accountMode.value,
+      account: effectiveAccountParam.value,
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       underlyingSymbol: symbol,
@@ -246,7 +290,8 @@ async function loadOrders() {
   loadingOrders.value = true;
   try {
     const res = await getTradeOrders({
-      account: accountMode.value,
+      account: effectiveAccountParam.value,
+      broker: activeBroker.value,
       endAt: endAtParam.value,
       instrumentType:
         ordersInstrumentFilter.value === 'ALL'
@@ -335,30 +380,41 @@ function backToOverview() {
 }
 
 async function handleSync() {
+  if (activeBroker.value === 'ALL') return;
   syncLoading.value = true;
   try {
     const syncAccount =
-      accountMode.value === 'COMBINED' ? 'ALL' : accountMode.value;
+      activeBroker.value !== 'LONGPORT'
+        ? 'MAIN'
+        : accountMode.value === 'COMBINED'
+          ? 'ALL'
+          : accountMode.value;
     const res = await syncHistory({
       account: syncAccount,
+      broker: activeBroker.value,
       market: activeMarket.value,
       mode: 'incremental',
     });
     message.success(
       `同步完成：订单新增 ${res.inserted}、更新 ${res.updated}、跳过 ${res.skipped}，现金事件 ${res.cashEventsSynced ?? 0} 条，出入金 ${res.fundingRecordsSynced ?? 0} 条`,
     );
-    await refreshAll();
+    await Promise.all([refreshAll(), loadBrokersStatus()]);
   } finally {
     syncLoading.value = false;
   }
 }
 
 async function handleReconcile() {
+  if (activeBroker.value === 'ALL') return;
   reconcileLoading.value = true;
   try {
-    reconcileResult.value = await reconcilePositions(
-      accountMode.value === 'SUB' ? 'SUB' : 'MAIN',
-    );
+    reconcileResult.value = await reconcilePositions({
+      account:
+        activeBroker.value === 'LONGPORT' && accountMode.value === 'SUB'
+          ? 'SUB'
+          : 'MAIN',
+      broker: activeBroker.value,
+    });
     reconcileModalOpen.value = true;
   } finally {
     reconcileLoading.value = false;
@@ -498,6 +554,63 @@ const allOrderColumns = [
 /* =======================
  * Watchers
  * ======================= */
+const hasAnyDerivativeUnderlyings = computed(() =>
+  underlyingsData.value.items.some((u) => u.hasDerivatives),
+);
+const hasAnyDividendUnderlyings = computed(() =>
+  underlyingsData.value.items.some(
+    (u) => u.dividendGross > 0 || u.dividendNet !== 0 || u.cashEventCount > 0,
+  ),
+);
+
+const underlyingQuickFilterOptions = computed(() => {
+  const opts: Array<{ label: string; value: string }> = [
+    {
+      label: `全部 (${underlyingsData.value.items.length})`,
+      value: 'ALL',
+    },
+  ];
+  if (hasAnyDerivativeUnderlyings.value) {
+    opts.push({
+      label: `含衍生品 (${underlyingsData.value.items.filter((u) => u.hasDerivatives).length})`,
+      value: 'DERIVATIVE',
+    });
+  }
+  if (hasAnyDividendUnderlyings.value) {
+    opts.push({
+      label: `有分红/行动 (${underlyingsData.value.items.filter((u) => u.dividendGross > 0 || u.cashEventCount > 0).length})`,
+      value: 'DIVIDEND',
+    });
+  }
+  opts.push(
+    { label: `盈利 (${underlyingsData.value.winCount})`, value: 'WIN' },
+    { label: `亏损 (${underlyingsData.value.lossCount})`, value: 'LOSS' },
+  );
+  return opts;
+});
+
+const visibleUnderlyingColumns = computed(() =>
+  underlyingColumns.filter((col) => {
+    if (col.key === 'derivativePnl' && !hasAnyDerivativeUnderlyings.value) {
+      return false;
+    }
+    if (col.key === 'dividendNet' && !hasAnyDividendUnderlyings.value) {
+      return false;
+    }
+    return true;
+  }),
+);
+
+watch(activeBroker, () => {
+  ordersPage.value = 1;
+  expandedUnderlyingKeys.value = [];
+  selectedUnderlying.value = undefined;
+  underlyingDetail.value = null;
+  underlyingQuickFilter.value = 'ALL';
+  refreshAll();
+  loadBrokersStatus();
+});
+
 watch(accountMode, () => {
   ordersPage.value = 1;
   expandedUnderlyingKeys.value = [];
@@ -563,7 +676,7 @@ watch([ordersInstrumentFilter, ordersSideFilter], () => {
 });
 
 onMounted(async () => {
-  await refreshAll();
+  await Promise.all([refreshAll(), loadBrokersStatus()]);
 });
 </script>
 
@@ -575,6 +688,18 @@ onMounted(async () => {
     >
       <div class="flex flex-wrap items-center gap-3">
         <Segmented
+          v-model:value="activeBroker"
+          :options="[
+            { label: '全部券商合计', value: 'ALL' },
+            { label: '长桥证券', value: 'LONGPORT' },
+            { label: '老虎证券', value: 'TIGER' },
+            { label: '华盛证券', value: 'HSTONG' },
+            { label: '盈透证券', value: 'IBKR' },
+          ]"
+        />
+
+        <Segmented
+          v-if="activeBroker === 'LONGPORT'"
           v-model:value="accountMode"
           :options="[
             { label: '合并账户(主+子)', value: 'COMBINED' },
@@ -644,13 +769,18 @@ onMounted(async () => {
           />
         </div>
 
-        <Button :loading="reconcileLoading" @click="handleReconcile">
-          持仓对账
-        </Button>
+        <template v-if="activeBroker !== 'ALL'">
+          <Button :loading="reconcileLoading" @click="handleReconcile">
+            持仓对账
+          </Button>
 
-        <Button :loading="syncLoading" type="primary" @click="handleSync">
-          同步最新数据
-        </Button>
+          <Button :loading="syncLoading" type="primary" @click="handleSync">
+            同步最新数据
+          </Button>
+        </template>
+        <Tag v-else color="purple" class="!m-0 !px-2.5 !py-1 !text-xs">
+          全券商汇总视图 · 切至单券商可同步/对账
+        </Tag>
       </div>
     </div>
 
@@ -664,9 +794,139 @@ onMounted(async () => {
 
     <!-- 模式 A：全市场总览 + 标的盈亏分析榜单 + 全部成交流水 -->
     <template v-else>
+      <!-- 老虎 / 华盛量化 OpenAPI 接入指引横幅（当尚无历史数据时展示） -->
+      <div
+        v-if="
+          activeBroker !== 'ALL' &&
+          activeBroker !== 'LONGPORT' &&
+          (overview?.combinedUsd.orderCount ?? 0) === 0
+        "
+        class="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 shadow-sm dark:border-indigo-500/30 dark:bg-slate-900/95"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                class="text-base font-bold text-slate-900 dark:text-slate-100"
+              >
+                {{
+                  activeBroker === 'TIGER'
+                    ? '老虎证券（Tiger OpenAPI REST SDK）独立账本'
+                    : activeBroker === 'IBKR'
+                      ? '盈透证券（IBKR Flex Web Service）独立账本'
+                      : '华盛证券（本地 OpenAPI Gateway + Python 桥接服务）独立账本'
+                }}
+              </span>
+              <Tag
+                :color="
+                  currentBrokerStatus?.connected
+                    ? 'success'
+                    : currentBrokerStatus?.configured
+                      ? 'warning'
+                      : 'default'
+                "
+              >
+                {{
+                  currentBrokerStatus?.connected
+                    ? 'OpenAPI 已连通'
+                    : currentBrokerStatus?.configured
+                      ? '已配凭证 · 待连网关'
+                      : '待配置 OpenAPI 凭证'
+                }}
+              </Tag>
+            </div>
+
+            <div class="text-xs text-slate-600 dark:text-slate-300">
+              当前状态：{{
+                currentBrokerStatus?.message || '正在检测券商 OpenAPI 状态…'
+              }}（与长桥、其他券商账本完全物理隔离，互不混算）
+            </div>
+
+            <div
+              v-if="activeBroker === 'TIGER'"
+              class="rounded-xl border border-slate-200/80 bg-white p-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
+            >
+              <div class="font-semibold text-slate-800 dark:text-slate-100">
+                老虎量化 OpenAPI 接入步骤（支持直读配置文件或 .env）：
+              </div>
+              <div>
+                1. 登录老虎开发者平台生成 RSA 密钥对，拿到
+                <code>tiger_id</code> 与交易账号 <code>account</code>；
+              </div>
+              <div>
+                2. 将下载的
+                <code>tiger_openapi_config.properties</code> 放入
+                <code>~/.tigeropen/</code> 目录，或在
+                <code>apps/trade-backend/.env</code> 中填写
+                <code>TIGER_ID</code> / <code>TIGER_ACCOUNT</code> /
+                <code>TIGER_PRIVATE_KEY</code>；
+              </div>
+              <div>
+                3. 点击右上角「同步最新数据」即可自动拉取美港股正股、期权、牛熊证成交、佣金规费与资金流水。
+              </div>
+            </div>
+
+            <div
+              v-else-if="activeBroker === 'IBKR'"
+              class="rounded-xl border border-slate-200/80 bg-white p-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
+            >
+              <div class="font-semibold text-slate-800 dark:text-slate-100">
+                盈透证券 (IBKR) Flex Web Service 同步指引：
+              </div>
+              <div>
+                1. 已在左侧「券商授权配置」完成 Flex Token 与 Query ID 加密配置后，点击右上角「同步最新数据」即可拉取最近 365 天成交、分红、利息与换汇记录；
+              </div>
+              <div>
+                2. 若过去 365 天内暂无股票/期权成交，可在 IBKR 后台按年份手动导出历史 XML（或新建「上一自然年 Last Calendar Year」Flex Query ID 并用逗号填在配置页），即可拉齐开户至今全部年份数据。
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="rounded-xl border border-slate-200/80 bg-white p-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
+            >
+              <div class="font-semibold text-slate-800 dark:text-slate-100">
+                华盛通量化 OpenAPI 接入步骤（本地 Gateway + Python 桥接服务已内置）：
+              </div>
+              <div>
+                1. 完成华盛量化 OpenAPI 权限开通、配置 RSA 公钥与 IP 白名单，在本地执行
+                <code>pip install HsOpenAPIDeviceBind</code> 完成设备绑定并启动官方
+                <code>OpenAPI Gateway</code>（默认
+                <code>127.0.0.1:11111</code>）；
+              </div>
+              <div>
+                2. 在 <code>apps/trade-backend/.env</code> 配置
+                <code>HSTONG_ACCOUNT</code>、<code>HSTONG_PASSWORD</code>（或
+                <code>HSTONG_TOKEN</code>）及官方 Python SDK 目录
+                <code>HSTONG_SDK_PATH</code>（桥接脚本位于
+                <code>apps/trade-backend/scripts/hstong_bridge.py</code>）；
+              </div>
+              <div>
+                3. 点击右上角「同步最新数据」即可由后端自动拉起 Python 桥接器同步历史交割单、分项费用、资金流水及实时持仓对账。
+              </div>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <Button size="small" @click="loadBrokersStatus">
+              刷新连接状态
+            </Button>
+            <Button
+              :loading="syncLoading"
+              size="small"
+              type="primary"
+              @click="handleSync"
+            >
+              检测并同步订单
+            </Button>
+          </div>
+        </div>
+      </div>
+
       <Spin :spinning="loadingOverview">
         <OverviewPanel
-          :account-mode="accountMode"
+          :account-mode="effectiveAccountParam"
+          :active-broker="activeBroker"
           :active-market="activeMarket"
           :loss-count="underlyingsData.lossCount"
           :overview="overview"
@@ -682,58 +942,74 @@ onMounted(async () => {
         class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
       >
         <Tabs v-model:active-key="mainTab">
-          <TabPane key="UNDERLYINGS" tab="标的盈亏分析（正股 + 衍生品聚合）">
+          <TabPane
+            key="UNDERLYINGS"
+            :tab="
+              hasAnyDerivativeUnderlyings
+                ? '标的盈亏分析（正股 + 衍生品聚合）'
+                : '标的盈亏分析（有效正股）'
+            "
+          >
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <Segmented
                 v-model:value="underlyingQuickFilter"
-                :options="[
-                  {
-                    label: `全部 (${underlyingsData.items.length})`,
-                    value: 'ALL',
-                  },
-                  {
-                    label: `含衍生品 (${underlyingsData.items.filter((u) => u.hasDerivatives).length})`,
-                    value: 'DERIVATIVE',
-                  },
-                  {
-                    label: `有分红/行动 (${underlyingsData.items.filter((u) => u.dividendGross > 0 || u.cashEventCount > 0).length})`,
-                    value: 'DIVIDEND',
-                  },
-                  {
-                    label: `盈利 (${underlyingsData.winCount})`,
-                    value: 'WIN',
-                  },
-                  {
-                    label: `亏损 (${underlyingsData.lossCount})`,
-                    value: 'LOSS',
-                  },
-                ]"
+                :options="underlyingQuickFilterOptions"
                 size="small"
               />
-              <div class="flex items-center gap-2">
-                <Button size="small" @click="toggleExpandAllDerivatives">
+              <div class="flex flex-wrap items-center gap-2">
+                <Segmented
+                  v-model:value="underlyingViewMode"
+                  :options="[
+                    { label: '🃏 扑克牌视图', value: 'POKER' },
+                    { label: '📋 经典表格视图', value: 'TABLE' },
+                  ]"
+                  size="small"
+                />
+                <Button
+                  v-if="
+                    underlyingViewMode === 'TABLE' &&
+                    hasAnyDerivativeUnderlyings
+                  "
+                  size="small"
+                  @click="toggleExpandAllDerivatives"
+                >
                   {{
                     expandedUnderlyingKeys.length > 0
                       ? '收起衍生品明细'
                       : '展开全部衍生品合约'
                   }}
                 </Button>
-                <span class="text-xs text-slate-400">
-                  点行首 + 展开合约，或点「复盘」进单标的详情
+                <span
+                  v-if="underlyingViewMode === 'TABLE'"
+                  class="text-xs text-slate-400"
+                >
+                  {{
+                    hasAnyDerivativeUnderlyings
+                      ? '点行首 + 展开合约，或点「复盘」进单标的详情'
+                      : '点标的或「复盘」进单标的深度复盘'
+                  }}
                 </span>
               </div>
             </div>
 
+            <UnderlyingPokerDeck
+              v-if="underlyingViewMode === 'POKER'"
+              :items="displayedUnderlyings"
+              :loading="loadingUnderlyings"
+              @open-detail="openUnderlying"
+            />
+
             <Table
+              v-else
               v-model:expanded-row-keys="expandedUnderlyingKeys"
-              :columns="underlyingColumns"
+              :columns="visibleUnderlyingColumns"
               :data-source="displayedUnderlyings"
               :loading="loadingUnderlyings"
               :pagination="{ pageSize: 25, showSizeChanger: true }"
               :row-expandable="
                 (record: UnderlyingSummary) => record.hasDerivatives
               "
-              :scroll="{ x: 1120 }"
+              :scroll="{ x: 960 }"
               row-key="underlyingSymbol"
               size="middle"
             >

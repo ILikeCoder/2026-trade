@@ -1,9 +1,14 @@
 import { IsIn, IsOptional, IsString } from 'class-validator';
+import type { BrokerType } from '../../trade-order/entities/trade-order.entity';
 import type { SyncMarketParam, SyncMode } from '../sync.utils';
 
 export type SyncAccountParam = 'MAIN' | 'SUB' | 'ALL';
 
 export class SyncHistoryDto {
+  @IsOptional()
+  @IsIn(['LONGPORT', 'TIGER', 'HSTONG'])
+  broker?: BrokerType;
+
   @IsOptional()
   @IsIn(['MAIN', 'SUB', 'ALL'])
   account?: SyncAccountParam;

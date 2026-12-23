@@ -11,6 +11,10 @@ export class QueryTradeOrderDto {
 
   @IsOptional()
   @IsString()
+  broker?: string; // 'LONGPORT' | 'TIGER' | 'HSTONG'
+
+  @IsOptional()
+  @IsString()
   account?: string; // 'COMBINED' | 'MAIN' | 'SUB'
 
   @IsOptional()

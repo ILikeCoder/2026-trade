@@ -17,6 +17,7 @@ import {
   instrumentTagMeta,
   pnlClass,
 } from './config';
+import HindsightReviewCard from './HindsightReviewCard.vue';
 
 const props = defineProps<{
   detail: null | UnderlyingDetailResponse;
@@ -192,6 +193,9 @@ const orderColumns = [
             </template>
             <template v-else>
               正股持仓 {{ detail.summary.holdingQty }} 股
+              <span v-if="detail.summary.currentPrice > 0">
+                × {{ formatPrice(detail.summary.currentPrice) }}
+              </span>
               <span v-if="detail.summary.derivativeOpenCount > 0">
                 · 衍生品 {{ detail.summary.derivativeOpenCount }} 合约
               </span>
@@ -306,6 +310,18 @@ const orderColumns = [
         </div>
       </div>
 
+      <!-- 单标的盈亏核对公式条 -->
+      <div
+        class="rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400"
+      >
+        核对公式：盈亏总计 =
+        {{
+          detail.summary.holdingQty < 0
+            ? '累计入账(卖出+分红/回收) - 累计出账(买入) - 持仓市值(空头负债) - 费用合计'
+            : '持仓市值 + 累计入账(卖出+分红/回收) - 累计出账(买入) - 费用合计'
+        }}（不含账户级融资/融券利息）
+      </div>
+
       <!-- 费用构成标签条 -->
       <div
         v-if="detail.feeBreakdown.length > 0"
@@ -331,6 +347,13 @@ const orderColumns = [
         </Tag>
       </div>
 
+      <!-- 事后诸葛亮：当时买卖复盘与下次操作建议 -->
+      <HindsightReviewCard
+        v-if="detail.hindsightReview"
+        :currency="detail.summary.currency"
+        :review="detail.hindsightReview"
+      />
+
       <!-- 合约拆解表（正股 + 期权/牛熊证逐合约核对） -->
       <div
         class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
@@ -348,7 +371,7 @@ const orderColumns = [
           :data-source="detail.contracts"
           :pagination="false"
           :row-key="(r: any) => `${r.accountType || 'MAIN'}-${r.symbol}`"
-          :scroll="{ x: 1100 }"
+          :scroll="{ x: 1100, y: 480 }"
           size="small"
         >
           <template #bodyCell="{ column, record }">
@@ -474,6 +497,7 @@ const orderColumns = [
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div class="text-base font-semibold text-slate-900 dark:text-slate-100">
             成交订单明细（{{ filteredOrders.length }} 笔）
+            <span class="ml-2 text-xs font-normal text-slate-400">时间按浏览器本地时区显示</span>
           </div>
           <Segmented
             v-model:value="orderTypeFilter"
@@ -493,7 +517,7 @@ const orderColumns = [
           :columns="orderColumns"
           :data-source="filteredOrders"
           :pagination="{ pageSize: 20, showSizeChanger: true }"
-          :scroll="{ x: 1050 }"
+          :scroll="{ x: 1050, y: 480 }"
           row-key="orderId"
           size="small"
         >

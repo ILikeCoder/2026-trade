@@ -1,5 +1,8 @@
 import type { SelectQueryBuilder, Repository } from 'typeorm';
-import type { TradeOrder } from './entities/trade-order.entity';
+import {
+  normalizeBrokerFilter,
+  type TradeOrder,
+} from './entities/trade-order.entity';
 import type { QueryTradeOrderDto } from './dto/query-trade-order.dto';
 import { normalizeSymbol } from '../sync/sync.utils';
 
@@ -29,6 +32,10 @@ export class TradeOrderQueryBuilder {
     query: QueryTradeOrderDto,
   ): SelectQueryBuilder<TradeOrder> {
     const qb = repo.createQueryBuilder('o');
+    const broker = normalizeBrokerFilter(query.broker);
+    if (broker !== 'ALL') {
+      qb.andWhere('o.broker = :broker', { broker });
+    }
 
     if (query.account === 'MAIN' || query.account === 'SUB') {
       qb.andWhere('o.accountType = :account', { account: query.account });

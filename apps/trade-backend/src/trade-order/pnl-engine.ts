@@ -201,7 +201,8 @@ export function computeContractSummaries(
     if (endMs !== undefined && t > endMs) continue;
     const sym = normalizeSymbol(o.symbol);
     const acc: AccountType = o.accountType === 'SUB' ? 'SUB' : 'MAIN';
-    const key = `${acc}::${sym}`;
+    const brk = o.broker || 'LONGPORT';
+    const key = `${brk}::${acc}::${sym}`;
     allKeys.add(key);
     const list = ordersByKey.get(key) ?? [];
     list.push(o);
@@ -226,7 +227,8 @@ export function computeContractSummaries(
       continue;
     }
     const acc: AccountType = ev.accountType === 'SUB' ? 'SUB' : 'MAIN';
-    const key = `${acc}::${sym}`;
+    const brk = ev.broker || 'LONGPORT';
+    const key = `${brk}::${acc}::${sym}`;
     allKeys.add(key);
     const list = eventsByKey.get(key) ?? [];
     list.push(ev);
@@ -236,7 +238,7 @@ export function computeContractSummaries(
   const results: ContractSummary[] = [];
 
   for (const compositeKey of allKeys) {
-    const [accountTypeRaw, symbol] = compositeKey.split('::');
+    const [, accountTypeRaw, symbol] = compositeKey.split('::');
     const accountType = (accountTypeRaw === 'SUB' ? 'SUB' : 'MAIN') as AccountType;
     const symOrders = ordersByKey.get(compositeKey) ?? [];
     const symEvents = eventsByKey.get(compositeKey) ?? [];

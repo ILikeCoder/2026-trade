@@ -13,10 +13,16 @@ export type FundingRecordType =
   | 'TRANSFER_IN'
   | 'TRANSFER_OUT';
 
+import type { BrokerType } from './trade-order.entity';
+
 @Entity('trade_funding_record')
 export class TradeFundingRecord {
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Index()
+  @Column({ default: 'LONGPORT' })
+  broker: BrokerType;
 
   @Index({ unique: true })
   @Column()

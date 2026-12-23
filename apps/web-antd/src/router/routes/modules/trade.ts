@@ -20,6 +20,15 @@ const routes: RouteRecordRaw[] = [
         name: 'TradeOrders',
         component: () => import('#/views/dashboard/trade/index.vue'),
       },
+      {
+        meta: {
+          icon: 'mdi:shield-key-outline',
+          title: '券商授权配置',
+        },
+        path: 'broker-auth',
+        name: 'BrokerAuth',
+        component: () => import('#/views/dashboard/broker-auth/index.vue'),
+      },
     ],
   },
 ];

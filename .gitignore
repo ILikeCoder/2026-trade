@@ -31,6 +31,9 @@ package-lock.json
 # generated media outputs
 output/
 
+# local broker statement archives (private user data)
+apps/trade-backend/data/
+
 logs
 *.log
 npm-debug.log*

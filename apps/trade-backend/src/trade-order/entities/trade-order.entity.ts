@@ -9,11 +9,31 @@ import {
 
 export type InstrumentType = 'STOCK' | 'OPTION' | 'CBBC';
 export type AccountType = 'MAIN' | 'SUB';
+export type BrokerType = 'LONGPORT' | 'TIGER' | 'HSTONG' | 'IBKR';
+export type BrokerFilterType = BrokerType | 'ALL';
+
+export function normalizeBroker(input?: string | null): BrokerType {
+  const upper = (input ?? '').trim().toUpperCase();
+  if (upper === 'TIGER') return 'TIGER';
+  if (upper === 'HSTONG') return 'HSTONG';
+  if (upper === 'IBKR') return 'IBKR';
+  return 'LONGPORT';
+}
+
+export function normalizeBrokerFilter(input?: string | null): BrokerFilterType {
+  const upper = (input ?? '').trim().toUpperCase();
+  if (upper === 'ALL') return 'ALL';
+  return normalizeBroker(upper);
+}
 
 @Entity('trade_order')
 export class TradeOrder {
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Index()
+  @Column({ default: 'LONGPORT' })
+  broker: BrokerType;
 
   @Index()
   @Column({ default: 'MAIN' })

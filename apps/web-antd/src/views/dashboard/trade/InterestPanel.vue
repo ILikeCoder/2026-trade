@@ -99,6 +99,9 @@ const columns = [
             约 {{ formatMoney(interest.summary.totalFinancingUsd, 'USD') }} ·
             {{ interest.summary.totalCount }} 笔
           </div>
+          <div class="mt-0.5 text-[11px] text-amber-700/60 dark:text-amber-300/60">
+            = 融资息 + 融券息 + 打新息 + 借股税
+          </div>
         </div>
 
         <div
@@ -149,6 +152,9 @@ const columns = [
           </div>
           <div class="mt-0.5 text-xs text-slate-400">
             含打新利息 {{ formatMoney(interest.summary.ipoInterestHkd, 'HKD') }}
+          </div>
+          <div class="mt-0.5 text-[11px] text-slate-400/80">
+            = 融资息 + 融券息 + 打新息
           </div>
         </div>
 

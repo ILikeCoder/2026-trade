@@ -22,10 +22,16 @@ export type CashEventType =
   | 'PROMO_REWARD'
   | 'FX_CONVERSION';
 
+import type { BrokerType } from './trade-order.entity';
+
 @Entity('trade_cash_event')
 export class TradeCashEvent {
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Index()
+  @Column({ default: 'LONGPORT' })
+  broker: BrokerType;
 
   @Index()
   @Column({ default: 'MAIN' })

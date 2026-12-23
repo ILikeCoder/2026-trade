@@ -1,6 +1,27 @@
+export type BrokerType = 'HSTONG' | 'IBKR' | 'LONGPORT' | 'TIGER';
+export type BrokerFilter = 'ALL' | BrokerType;
 export type AccountMode = 'COMBINED' | 'MAIN' | 'SUB';
 export type MarketFilter = 'ALL' | 'HK' | 'US';
 export type InstrumentType = 'CBBC' | 'OPTION' | 'STOCK';
+
+export interface BrokerStatusItem {
+  accountMasked?: null | string;
+  broker: BrokerType;
+  configured: boolean;
+  connected: boolean;
+  deviceBindInstalled?: boolean;
+  gatewayAddress?: string;
+  gatewayReachable?: boolean;
+  hasSubAccount?: boolean;
+  message: string;
+  mode: string;
+  name: string;
+  orderCount: number;
+  requiredEnv: string[];
+  sdkLoaded?: boolean;
+}
+
+export type BrokersStatusMap = Record<BrokerType, BrokerStatusItem>;
 
 export interface FeeBreakdownItem {
   amount: number;
@@ -383,10 +404,80 @@ export interface TradeCashEventItem {
   underlyingSymbol: string;
 }
 
+export interface HindsightCampaign {
+  accountType: 'MAIN' | 'SUB';
+  addCount: number;
+  averagingDownCount: number;
+  avgEntryPrice: number;
+  avgExitPrice: number;
+  direction: 'LONG' | 'SHORT';
+  endTime: string;
+  feeTotal: number;
+  grossPnl: number;
+  holdingHours: number;
+  holdingLabel: string;
+  initialCapital: number;
+  instrumentType: 'CBBC' | 'OPTION' | 'STOCK';
+  maxCapital: number;
+  maxQty: number;
+  netPnl: number;
+  orderCount: number;
+  returnPct: number;
+  roundIndex: number;
+  startTime: string;
+  status: 'CLOSED' | 'OPEN';
+  symbol: string;
+  tags: string[];
+}
+
+export interface HindsightFinding {
+  detail: string;
+  id: string;
+  impactAmount?: number;
+  severity: 'critical' | 'info' | 'positive' | 'warning';
+  title: string;
+}
+
+export interface HindsightWhatIf {
+  actualPnl: number;
+  deltaAmount: number;
+  description: string;
+  id: string;
+  simulatedPnl: number;
+  title: string;
+}
+
+export interface HindsightReview {
+  badgeText: string;
+  campaigns: HindsightCampaign[];
+  findings: HindsightFinding[];
+  grade: 'A' | 'B' | 'C' | 'D' | 'S';
+  headline: string;
+  metrics: {
+    avgLossPnl: number;
+    avgWinPnl: number;
+    campaignCount: number;
+    campaignWinRate: number;
+    derivativeCampaignCount: number;
+    feeDragPctOfCapital: number;
+    grossPnlBeforeFee: number;
+    lossCampaignCount: number;
+    maxCapitalUsed: number;
+    payoffRatio: null | number;
+    stockCampaignCount: number;
+    winCampaignCount: number;
+  };
+  prescriptions: string[];
+  score: number;
+  verdict: string;
+  whatIfScenarios: HindsightWhatIf[];
+}
+
 export interface UnderlyingDetailResponse {
   cashEvents: TradeCashEventItem[];
   contracts: ContractSummary[];
   feeBreakdown: FeeBreakdownItem[];
+  hindsightReview?: HindsightReview;
   orders: TradeOrderItem[];
   summary: UnderlyingSummary;
 }

@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
-import { SyncController } from './sync.controller';
-import { SyncService } from './sync.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { TradeOrder } from '../trade-order/entities/trade-order.entity';
-import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
+import { QuoteModule } from '../quote/quote.module';
 import { TradeCashEvent } from '../trade-order/entities/trade-cash-event.entity';
 import { TradeFundingRecord } from '../trade-order/entities/trade-funding-record.entity';
-import { QuoteModule } from '../quote/quote.module';
+import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
+import { TradeOrder } from '../trade-order/entities/trade-order.entity';
+import { HstongSyncService } from './hstong-sync.service';
+import { IbkrSyncService } from './ibkr-sync.service';
+import { SyncController } from './sync.controller';
+import { SyncService } from './sync.service';
+import { TigerSyncService } from './tiger-sync.service';
 
 @Module({
   imports: [
@@ -19,6 +22,6 @@ import { QuoteModule } from '../quote/quote.module';
     ]),
   ],
   controllers: [SyncController],
-  providers: [SyncService],
+  providers: [SyncService, TigerSyncService, HstongSyncService, IbkrSyncService],
 })
 export class SyncModule {}

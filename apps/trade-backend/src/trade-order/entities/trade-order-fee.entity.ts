@@ -8,11 +8,17 @@ import {
   CreateDateColumn,
 } from 'typeorm';
 
+import type { BrokerType } from './trade-order.entity';
+
 @Entity('trade_order_fee')
 @Index(['orderId'])
 export class TradeOrderFee {
   @PrimaryGeneratedColumn()
   id: number;
+
+  @Index()
+  @Column({ default: 'LONGPORT' })
+  broker: BrokerType;
 
   @Index()
   @Column({ default: 'MAIN' })

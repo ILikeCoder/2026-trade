@@ -16,6 +16,7 @@ import {
 function makeOrder(partial: Partial<TradeOrder>): TradeOrder {
   return {
     id: 1,
+    broker: 'LONGPORT',
     accountType: 'MAIN',
     orderId: '1',
     market: 'US',
@@ -40,6 +41,7 @@ function makeOrder(partial: Partial<TradeOrder>): TradeOrder {
 function makeCashEvent(partial: Partial<TradeCashEvent>): TradeCashEvent {
   return {
     id: 1,
+    broker: 'LONGPORT',
     accountType: 'MAIN',
     eventKey: 'k1',
     market: 'US',

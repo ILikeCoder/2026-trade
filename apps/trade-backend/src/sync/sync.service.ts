@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Config, Market, OrderSide, TradeContext } from 'longport';
@@ -11,6 +11,7 @@ import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
 import { TradeCashEvent } from '../trade-order/entities/trade-cash-event.entity';
 import { TradeFundingRecord } from '../trade-order/entities/trade-funding-record.entity';
 import { QuoteService } from '../quote/quote.service';
+import { BrokerConfigService } from '../broker-config/broker-config.service';
 import { normalizeMoney } from '../utils/money';
 import {
   buildTimeWindows,
@@ -115,7 +116,30 @@ export class SyncService {
     private readonly tradeFundingRepo: Repository<TradeFundingRecord>,
 
     private readonly quoteService: QuoteService,
-  ) {}
+
+    @Optional()
+    private readonly brokerConfigService?: BrokerConfigService,
+  ) {
+    this.brokerConfigService?.onConfigChanged((broker) => {
+      if (broker === 'LONGPORT') {
+        this.tradeCtxMap.clear();
+        this.tradeCtxPromiseMap.clear();
+        this.logger.log('Cleared LongPort TradeContext cache after credential update');
+      }
+    });
+  }
+
+  private resolveLongPortCreds() {
+    if (this.brokerConfigService) {
+      return this.brokerConfigService.getResolvedCredentials('LONGPORT').values;
+    }
+    return {
+      appKey: (process.env.LONGPORT_APP_KEY || '').trim(),
+      appSecret: (process.env.LONGPORT_APP_SECRET || '').trim(),
+      accessToken: (process.env.LONGPORT_ACCESS_TOKEN || '').trim(),
+      subAccessToken: (process.env.LONGPORT_SUB_ACCESS_TOKEN || '').trim(),
+    };
+  }
 
   private hasCjk(text?: string | null): boolean {
     return Boolean(text && /[\u4e00-\u9fff]/.test(text));
@@ -139,7 +163,34 @@ export class SyncService {
   }
 
   private hasSubAccountToken(): boolean {
-    return Boolean(process.env.LONGPORT_SUB_ACCESS_TOKEN?.trim());
+    return Boolean(this.resolveLongPortCreds().subAccessToken);
+  }
+
+  async getStatus() {
+    const creds = this.resolveLongPortCreds();
+    const configured = Boolean(
+      creds.appKey && creds.appSecret && creds.accessToken,
+    );
+    const orderCount = await this.tradeOrderRepo.count({
+      where: { broker: 'LONGPORT' },
+    });
+    return {
+      broker: 'LONGPORT' as const,
+      name: '长桥证券',
+      configured,
+      connected: configured,
+      hasSubAccount: this.hasSubAccountToken(),
+      orderCount,
+      mode: 'LongPort OpenAPI SDK',
+      message: configured
+        ? `长桥 OpenAPI 已连接（${this.hasSubAccountToken() ? '含主账户 + 日内融子账户' : '主账户'}）`
+        : '未检测到长桥 OpenAPI 凭证（请配置 LONGPORT_APP_KEY / LONGPORT_APP_SECRET / LONGPORT_ACCESS_TOKEN）',
+      requiredEnv: [
+        'LONGPORT_APP_KEY',
+        'LONGPORT_APP_SECRET',
+        'LONGPORT_ACCESS_TOKEN',
+      ],
+    };
   }
 
   private resolveAccounts(param: 'MAIN' | 'SUB' | 'ALL' = 'ALL'): AccountType[] {
@@ -161,16 +212,24 @@ export class SyncService {
       return inflight;
     }
 
+    const creds = this.resolveLongPortCreds();
     let config: Config;
     if (account === 'SUB') {
-      const subToken = process.env.LONGPORT_SUB_ACCESS_TOKEN?.trim();
+      const subToken = creds.subAccessToken;
       if (!subToken) {
         throw new Error('LONGPORT_SUB_ACCESS_TOKEN is not configured');
       }
       config = new Config({
-        appKey: process.env.LONGPORT_APP_KEY!,
-        appSecret: process.env.LONGPORT_APP_SECRET!,
+        appKey: creds.appKey,
+        appSecret: creds.appSecret,
         accessToken: subToken,
+        enablePrintQuotePackages: false,
+      });
+    } else if (creds.appKey && creds.appSecret && creds.accessToken) {
+      config = new Config({
+        appKey: creds.appKey,
+        appSecret: creds.appSecret,
+        accessToken: creds.accessToken,
         enablePrintQuotePackages: false,
       });
     } else {
@@ -337,6 +396,7 @@ export class SyncService {
       )
       .where('o.market = :market', { market })
       .andWhere('o.accountType = :account', { account })
+      .andWhere('o.broker = :broker', { broker: 'LONGPORT' })
       .getRawOne<{
         maxTradeTime: Date | string | null;
         totalCount: string;
@@ -517,7 +577,7 @@ export class SyncService {
     const existingRows =
       orderIds.length > 0
         ? await this.tradeOrderRepo.find({
-            where: { orderId: In(orderIds) },
+            where: { broker: 'LONGPORT', orderId: In(orderIds) },
             select: [
               'orderId',
               'orderStatus',
@@ -620,6 +680,7 @@ export class SyncService {
 
         await this.tradeOrderRepo.upsert(
           {
+            broker: 'LONGPORT',
             accountType: account,
             orderId: detail.orderId,
             market: correctedMarket,
@@ -654,6 +715,7 @@ export class SyncService {
           detail.chargeDetail?.items?.flatMap((group) =>
             group.fees.map((fee) =>
               this.tradeOrderFeeRepo.create({
+                broker: 'LONGPORT',
                 accountType: account,
                 orderId: detail.orderId,
                 market: correctedMarket,
@@ -713,7 +775,7 @@ export class SyncService {
 
     // 用库里已有订单构建 symbol -> underlyingSymbol 映射（精准关联牛熊证等衍生品）
     const orderRows = await this.tradeOrderRepo.find({
-      where: { accountType: account },
+      where: { broker: 'LONGPORT', accountType: account },
       select: ['symbol', 'stockName', 'instrumentType', 'underlyingSymbol'],
     });
     const knownUnderlyingMap = new Map<string, string>();
@@ -800,7 +862,7 @@ export class SyncService {
     for (const ev of parsedEvents.values()) {
       if (!ev) continue;
       await this.tradeCashEventRepo.upsert(
-        { ...ev, accountType: account },
+        { ...ev, broker: 'LONGPORT', accountType: account },
         ['eventKey'],
       );
       synced++;
@@ -809,7 +871,10 @@ export class SyncService {
     let fundingSynced = 0;
     for (const rec of parsedFunding.values()) {
       if (!rec) continue;
-      await this.tradeFundingRepo.upsert(rec, ['eventKey']);
+      await this.tradeFundingRepo.upsert(
+        { ...rec, broker: 'LONGPORT' },
+        ['eventKey'],
+      );
       fundingSynced++;
     }
 
@@ -842,7 +907,7 @@ export class SyncService {
     for (const account of accounts) {
       const tradeCtx = await this.getTradeContext(account);
       const allOrders = await this.tradeOrderRepo.find({
-        where: { accountType: account },
+        where: { broker: 'LONGPORT', accountType: account },
       });
       totalOrders += allOrders.length;
       const windows = buildTimeWindows(DEFAULT_HISTORY_START, new Date(), 60);
@@ -1031,6 +1096,7 @@ export class SyncService {
       .addSelect('SUM(o.quantity)', 'netQty')
       .addSelect('COUNT(o.id)', 'orderCount')
       .where('o.accountType = :account', { account })
+      .andWhere('o.broker = :broker', { broker: 'LONGPORT' })
       .groupBy('o.symbol')
       .orderBy('o.symbol', 'ASC')
       .getRawMany<{
@@ -1044,8 +1110,8 @@ export class SyncService {
 
     const closingEvents = await this.tradeCashEventRepo.find({
       where: [
-        { accountType: account, eventType: 'CBBC_SETTLEMENT' },
-        { accountType: account, eventType: 'SPLIT_RESIDUAL' },
+        { broker: 'LONGPORT', accountType: account, eventType: 'CBBC_SETTLEMENT' },
+        { broker: 'LONGPORT', accountType: account, eventType: 'SPLIT_RESIDUAL' },
       ],
     });
 

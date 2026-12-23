@@ -10,6 +10,7 @@ import { TradeCashEvent } from './trade-order/entities/trade-cash-event.entity';
 import { TradeOrderFee } from './trade-order/entities/trade-order-fee.entity';
 import { TradeFundingRecord } from './trade-order/entities/trade-funding-record.entity';
 import { QuoteModule } from './quote/quote.module';
+import { BrokerConfigModule } from './broker-config/broker-config.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -40,6 +41,7 @@ import { QuoteModule } from './quote/quote.module';
     AuthModule,
     UserModule,
     QuoteModule,
+    BrokerConfigModule,
   ],
 })
 export class AppModule {}
