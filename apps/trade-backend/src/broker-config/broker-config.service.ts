@@ -546,9 +546,7 @@ export class BrokerConfigService implements OnModuleInit {
     const tokenExpiresAt =
       spec.broker === 'LONGPORT' ? this.extractJwtExpiryIso(resolved.values.accessToken) : null;
     const subTokenExpiresAt =
-      spec.broker === 'LONGPORT'
-        ? this.extractJwtExpiryIso(resolved.values.subAccessToken)
-        : null;
+      spec.broker === 'LONGPORT' ? this.extractJwtExpiryIso(resolved.values.subAccessToken) : null;
 
     return {
       broker: spec.broker,

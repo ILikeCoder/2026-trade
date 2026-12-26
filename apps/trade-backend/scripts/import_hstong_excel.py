@@ -291,9 +291,20 @@ def parse_folder(folder: str) -> dict:
         cash_rows = sheets.get("资金", [])
         for r in cash_rows[1:]:
             if len(r) >= 4:
-                snap_type, dt, cur, amt = r[0], r[1], r[2].upper(), round(float(r[3]), 2)
+                snap_type, dt, cur, amt = (
+                    r[0],
+                    r[1],
+                    r[2].upper(),
+                    round(float(r[3]), 2),
+                )
                 asset_snapshots.append(
-                    {"year": year, "type": snap_type, "date": dt, "currency": cur, "amount": amt}
+                    {
+                        "year": year,
+                        "type": snap_type,
+                        "date": dt,
+                        "currency": cur,
+                        "amount": amt,
+                    }
                 )
                 if snap_type == "期末":
                     snapshot_cash_by_year.setdefault(year, {})[cur] = amt
@@ -331,7 +342,9 @@ def parse_folder(folder: str) -> dict:
                 continue
 
             if flow_name == "IPO退款" and cur == "USD" and amt > 0:
-                usd_ipo_refunds.append({"year": year, "date": dt, "currency": cur, "amount": amt})
+                usd_ipo_refunds.append(
+                    {"year": year, "date": dt, "currency": cur, "amount": amt}
+                )
                 continue
 
             if flow_name in ("IPO认购", "IPO退款"):
@@ -513,7 +526,9 @@ def parse_folder(folder: str) -> dict:
         "cashEvents": cash_events,
         "fundingRecords": funding_records,
         "inferredIpoAllotments": inferred_ipo_allotments,
-        "endingPositions": {k: v for k, v in stock_qty_balance.items() if abs(v) > 1e-6},
+        "endingPositions": {
+            k: v for k, v in stock_qty_balance.items() if abs(v) > 1e-6
+        },
         "assetSnapshots": asset_snapshots,
     }
 

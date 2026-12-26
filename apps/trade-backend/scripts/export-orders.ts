@@ -26,12 +26,7 @@ async function exportOrders() {
   };
 
   // 验证必要的配置
-  if (
-    !dbConfig.host ||
-    !dbConfig.username ||
-    !dbConfig.password ||
-    !dbConfig.database
-  ) {
+  if (!dbConfig.host || !dbConfig.username || !dbConfig.password || !dbConfig.database) {
     console.error('❌ 数据库配置不完整，请检查 .env 文件：');
     console.error('   DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME');
     process.exit(1);

@@ -90,11 +90,11 @@ def get_status() -> dict:
             f"并启动华盛本地 Gateway {host}:{port}）"
         )
     elif not gateway_up:
-        msg = f"已配置账号 {masked}，但本地 OpenAPI Gateway ({host}:{port}) 未连接/未启动"
-    elif sdk_mod is None:
         msg = (
-            f"Gateway ({host}:{port}) 已连通，请配置 HSTONG_SDK_PATH 指向华盛官方 Python SDK 目录"
+            f"已配置账号 {masked}，但本地 OpenAPI Gateway ({host}:{port}) 未连接/未启动"
         )
+    elif sdk_mod is None:
+        msg = f"Gateway ({host}:{port}) 已连通，请配置 HSTONG_SDK_PATH 指向华盛官方 Python SDK 目录"
     else:
         msg = f"华盛本地 Gateway ({host}:{port}) 与 Python SDK ({sdk_name}) 就绪"
 
@@ -119,12 +119,16 @@ def _normalize_deliver_record(item: dict, exchange_type: str) -> dict | None:
     exchange_type: 'K' -> HK, 'P' -> US
     """
     market = "HK" if exchange_type == "K" else "US"
-    raw_sym = str(
-        item.get("stockCode")
-        or item.get("symbol")
-        or item.get("securityCode")
-        or ""
-    ).strip().upper()
+    raw_sym = (
+        str(
+            item.get("stockCode")
+            or item.get("symbol")
+            or item.get("securityCode")
+            or ""
+        )
+        .strip()
+        .upper()
+    )
     if not raw_sym:
         return None
 
@@ -139,10 +143,7 @@ def _normalize_deliver_record(item: dict, exchange_type: str) -> dict | None:
         return None
 
     price = float(
-        item.get("businessPrice")
-        or item.get("filledPrice")
-        or item.get("price")
-        or 0
+        item.get("businessPrice") or item.get("filledPrice") or item.get("price") or 0
     )
     raw_side = str(
         item.get("entrustBs") or item.get("side") or item.get("direction") or "1"
@@ -169,9 +170,17 @@ def _normalize_deliver_record(item: dict, exchange_type: str) -> dict | None:
         ("Commission", "佣金", item.get("commission") or item.get("fare0")),
         ("StampDuty", "印花税", item.get("stampDuty") or item.get("fare1")),
         ("TradingFee", "交易费", item.get("tradingFee") or item.get("fare2")),
-        ("ClearingFee", "交收费", item.get("clearingFee") or item.get("settlementFee") or item.get("fare3")),
+        (
+            "ClearingFee",
+            "交收费",
+            item.get("clearingFee") or item.get("settlementFee") or item.get("fare3"),
+        ),
         ("PlatformFee", "平台使用费", item.get("platformFee") or item.get("farex")),
-        ("TransactionLevy", "交易征费", item.get("transactionLevy") or item.get("fare4")),
+        (
+            "TransactionLevy",
+            "交易征费",
+            item.get("transactionLevy") or item.get("fare4"),
+        ),
         ("SECFee", "证监会规费", item.get("secFee") or item.get("otherFee")),
     ]
     fees = []
@@ -200,7 +209,11 @@ def _normalize_deliver_record(item: dict, exchange_type: str) -> dict | None:
         "symbol": norm_sym,
         "stockName": str(item.get("stockName") or item.get("securityName") or norm_sym),
         "side": side,
-        "currency": str(item.get("moneyType") or item.get("currency") or ("HKD" if market == "HK" else "USD")),
+        "currency": str(
+            item.get("moneyType")
+            or item.get("currency")
+            or ("HKD" if market == "HK" else "USD")
+        ),
         "quantity": qty if side == "BUY" else -qty,
         "price": round(price, 4),
         "amount": round(abs(amount), 2),
@@ -285,17 +298,30 @@ def sync_data(start_date: str, end_date: str, market: str = "ALL") -> dict:
                         end_date=end_date,
                     )
                 else:
-                    raise RuntimeError("华盛 SDK 实例缺少 query_history_deliver_list / get_history_orders 方法")
+                    raise RuntimeError(
+                        "华盛 SDK 实例缺少 query_history_deliver_list / get_history_orders 方法"
+                    )
 
-                rows = batch.get("items", batch) if isinstance(batch, dict) else list(batch or [])
+                rows = (
+                    batch.get("items", batch)
+                    if isinstance(batch, dict)
+                    else list(batch or [])
+                )
                 for r in rows:
                     rec = r if isinstance(r, dict) else getattr(r, "__dict__", {})
                     norm = _normalize_deliver_record(rec, ex_code)
                     if norm:
                         orders.append(norm)
 
-                next_param = batch.get("queryParamStr", "") if isinstance(batch, dict) else ""
-                if not rows or len(rows) < query_count or not next_param or next_param == page_param:
+                next_param = (
+                    batch.get("queryParamStr", "") if isinstance(batch, dict) else ""
+                )
+                if (
+                    not rows
+                    or len(rows) < query_count
+                    or not next_param
+                    or next_param == page_param
+                ):
                     break
                 page_param = next_param
 
@@ -344,11 +370,22 @@ def query_positions() -> dict:
             )
             for p in list(raw_list or []):
                 rec = p if isinstance(p, dict) else getattr(p, "__dict__", {})
-                qty = float(rec.get("currentAmount") or rec.get("enableAmount") or rec.get("quantity") or 0)
+                qty = float(
+                    rec.get("currentAmount")
+                    or rec.get("enableAmount")
+                    or rec.get("quantity")
+                    or 0
+                )
                 if qty == 0:
                     continue
-                code = str(rec.get("stockCode") or rec.get("symbol") or "").strip().upper()
-                sym = f"{int(code)}.HK" if (mkt == "HK" and code.isdigit()) else (code if "." in code else f"{code}.{mkt}")
+                code = (
+                    str(rec.get("stockCode") or rec.get("symbol") or "").strip().upper()
+                )
+                sym = (
+                    f"{int(code)}.HK"
+                    if (mkt == "HK" and code.isdigit())
+                    else (code if "." in code else f"{code}.{mkt}")
+                )
                 positions.append(
                     {
                         "symbol": sym,
@@ -399,7 +436,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="华盛量化 OpenAPI 本地 Gateway Python 桥接服务")
+    parser = argparse.ArgumentParser(
+        description="华盛量化 OpenAPI 本地 Gateway Python 桥接服务"
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="检查华盛 Gateway 连通性与 SDK/账号配置状态")
@@ -419,12 +458,16 @@ def main():
     if args.cmd == "status":
         print(json.dumps(get_status(), ensure_ascii=False))
     elif args.cmd == "sync":
-        print(json.dumps(sync_data(args.start, args.end, args.market), ensure_ascii=False))
+        print(
+            json.dumps(sync_data(args.start, args.end, args.market), ensure_ascii=False)
+        )
     elif args.cmd == "positions":
         print(json.dumps(query_positions(), ensure_ascii=False))
     elif args.cmd == "serve":
         server = HTTPServer((args.host, args.port), BridgeHandler)
-        sys.stderr.write(f"[hstong-bridge] Listening on http://{args.host}:{args.port}\n")
+        sys.stderr.write(
+            f"[hstong-bridge] Listening on http://{args.host}:{args.port}\n"
+        )
         server.serve_forever()
 
 

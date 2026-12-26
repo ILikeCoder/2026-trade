@@ -1,12 +1,6 @@
 // src/trade-order/entities/trade-order-fee.entity.ts
 
-import {
-  Entity,
-  Column,
-  PrimaryGeneratedColumn,
-  Index,
-  CreateDateColumn,
-} from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, Index, CreateDateColumn } from 'typeorm';
 
 import type { BrokerType } from './trade-order.entity';
 

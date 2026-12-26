@@ -20,11 +20,9 @@ let qty6693 = 0;
 for (const o of orders6693) {
   qty6693 += o.quantity;
   console.log(
-    `${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(
-      6,
-    )} | price: ${String(o.price).padStart(8)} | time: ${
-      o.tradeTime.toISOString().split('T')[0]
-    } | 累计: ${qty6693}`,
+    `${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(6)} | price: ${String(
+      o.price,
+    ).padStart(8)} | time: ${o.tradeTime.toISOString().split('T')[0]} | 累计: ${qty6693}`,
   );
 }
 
@@ -36,10 +34,8 @@ let qty3750 = 0;
 for (const o of orders3750) {
   qty3750 += o.quantity;
   console.log(
-    `${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(
-      6,
-    )} | price: ${String(o.price).padStart(8)} | time: ${
-      o.tradeTime.toISOString().split('T')[0]
-    } | 累计: ${qty3750}`,
+    `${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(6)} | price: ${String(
+      o.price,
+    ).padStart(8)} | time: ${o.tradeTime.toISOString().split('T')[0]} | 累计: ${qty3750}`,
   );
 }

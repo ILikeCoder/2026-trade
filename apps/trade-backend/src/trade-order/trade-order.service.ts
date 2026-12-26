@@ -11,11 +11,7 @@ import { TradeCashEvent } from './entities/trade-cash-event.entity';
 import { TradeFundingRecord } from './entities/trade-funding-record.entity';
 import type { QueryTradeOrderDto } from './dto/query-trade-order.dto';
 import { QuoteService } from '../quote/quote.service';
-import {
-  parseEndDate,
-  parseStartDate,
-  TradeOrderQueryBuilder,
-} from './trade-order.query';
+import { parseEndDate, parseStartDate, TradeOrderQueryBuilder } from './trade-order.query';
 import {
   aggregateByUnderlying,
   buildMarketOverview,
@@ -25,11 +21,7 @@ import {
   type UnderlyingSummary,
 } from './pnl-engine';
 import { buildHindsightReview } from './hindsight-review';
-import {
-  normalizeSymbol,
-  roundHalfUp,
-  type SyncMarket,
-} from '../sync/sync.utils';
+import { normalizeSymbol, roundHalfUp, type SyncMarket } from '../sync/sync.utils';
 
 const DEFAULT_USD_TO_HKD = 7.78;
 
@@ -80,9 +72,7 @@ export class TradeOrderService {
         map.set(normalizeSymbol(q.symbol), q.price);
       } catch (err) {
         this.logger.warn(
-          `Quote unavailable for ${sym}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          `Quote unavailable for ${sym}: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -107,9 +97,7 @@ export class TradeOrderService {
 
     const broker = normalizeBrokerFilter(query.broker);
     const accountFilter =
-      query.account === 'MAIN' || query.account === 'SUB'
-        ? query.account
-        : undefined;
+      query.account === 'MAIN' || query.account === 'SUB' ? query.account : undefined;
 
     // 注意：为准确计算期初持仓成本，始终拉取 <= endDate 的完整历史订单做回放
     const orderQb = this.repo.createQueryBuilder('o');
@@ -152,25 +140,16 @@ export class TradeOrderService {
     }
     cashQb.orderBy('c.eventTime', 'ASC').addOrderBy('c.id', 'ASC');
 
-    const [allOrders, allCashEvents] = await Promise.all([
-      orderQb.getMany(),
-      cashQb.getMany(),
-    ]);
+    const [allOrders, allCashEvents] = await Promise.all([orderQb.getMany(), cashQb.getMany()]);
 
-    const openSymbols = findOpenContractSymbols(
-      allOrders,
-      allCashEvents,
-      endDate,
-    );
+    const openSymbols = findOpenContractSymbols(allOrders, allCashEvents, endDate);
     const underlyingSymbolsSet = new Set<string>(openSymbols);
     for (const o of allOrders) {
       if (o.underlyingSymbol) {
         underlyingSymbolsSet.add(normalizeSymbol(o.underlyingSymbol));
       }
     }
-    const quotes = await this.fetchQuotesSafely(
-      Array.from(underlyingSymbolsSet),
-    );
+    const quotes = await this.fetchQuotesSafely(Array.from(underlyingSymbolsSet));
 
     const contracts = computeContractSummaries(allOrders, allCashEvents, quotes, {
       startAt: startDate,
@@ -221,10 +200,7 @@ export class TradeOrderService {
       u.lastExitPrice = price;
       u.lastExitTime = new Date(exit.tradeTime).toISOString();
       if (u.currentPrice > 0) {
-        u.postExitChangePct = roundHalfUp(
-          ((u.currentPrice - price) / price) * 100,
-          2,
-        );
+        u.postExitChangePct = roundHalfUp(((u.currentPrice - price) / price) * 100, 2);
       }
     }
 
@@ -249,9 +225,7 @@ export class TradeOrderService {
         }
       } catch (err) {
         this.logger.warn(
-          `Failed to resolve HK Chinese names: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          `Failed to resolve HK Chinese names: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -264,9 +238,7 @@ export class TradeOrderService {
           u.underlyingSymbol.toLowerCase().includes(kw) ||
           u.displayName.toLowerCase().includes(kw) ||
           u.contracts.some(
-            (c) =>
-              c.symbol.toLowerCase().includes(kw) ||
-              c.stockName.toLowerCase().includes(kw),
+            (c) => c.symbol.toLowerCase().includes(kw) || c.stockName.toLowerCase().includes(kw),
           ),
       );
     }
@@ -368,16 +340,13 @@ export class TradeOrderService {
       cashFeeQb.andWhere('c.eventTime <= :endAt', { endAt: params.endDate });
     }
 
-    const cashFeeRows = await cashFeeQb
-      .groupBy('c.market')
-      .addGroupBy('c.eventType')
-      .getRawMany<{
-        market: SyncMarket;
-        eventType: string;
-        currency: string;
-        count: string;
-        amount: string;
-      }>();
+    const cashFeeRows = await cashFeeQb.groupBy('c.market').addGroupBy('c.eventType').getRawMany<{
+      market: SyncMarket;
+      eventType: string;
+      currency: string;
+      count: string;
+      amount: string;
+    }>();
 
     const items = rows.map((r) => ({
       market: r.market,
@@ -394,8 +363,7 @@ export class TradeOrderService {
       items.push({
         market: c.market,
         feeCode: c.eventType,
-        feeName:
-          c.eventType === 'DIVIDEND_FEE' ? '分红税/代收费' : '公司行动/爆证手续费',
+        feeName: c.eventType === 'DIVIDEND_FEE' ? '分红税/代收费' : '公司行动/爆证手续费',
         currency: c.currency,
         count: Number(c.count),
         amount: amt,
@@ -411,23 +379,17 @@ export class TradeOrderService {
   ============================ */
   async overview(query: QueryTradeOrderDto) {
     const broker = normalizeBrokerFilter(query.broker);
-    const rate = Number(query.usdToHkd) > 0
-      ? Number(query.usdToHkd)
-      : DEFAULT_USD_TO_HKD;
+    const rate = Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
     const accountParam =
       broker === 'ALL'
         ? 'COMBINED'
         : broker !== 'LONGPORT'
-          ? 'MAIN'
-          : query.account === 'MAIN' || query.account === 'SUB'
-            ? query.account
-            : 'COMBINED';
+        ? 'MAIN'
+        : query.account === 'MAIN' || query.account === 'SUB'
+        ? query.account
+        : 'COMBINED';
 
-    const [
-      { underlyings, startDate, endDate },
-      subComputed,
-      mainComputed,
-    ] = await Promise.all([
+    const [{ underlyings, startDate, endDate }, subComputed, mainComputed] = await Promise.all([
       this.loadAndComputeUnderlyings({
         ...query,
         broker,
@@ -445,39 +407,28 @@ export class TradeOrderService {
       accountParam === 'MAIN'
         ? Promise.resolve(null)
         : accountParam === 'COMBINED'
-          ? this.loadAndComputeUnderlyings({
-              ...query,
-              broker,
-              account: 'MAIN',
-              market: 'ALL',
-            })
-          : Promise.resolve(null),
+        ? this.loadAndComputeUnderlyings({
+            ...query,
+            broker,
+            account: 'MAIN',
+            market: 'ALL',
+          })
+        : Promise.resolve(null),
     ]);
 
     const us = buildMarketOverview('US', underlyings);
     const hk = buildMarketOverview('HK', underlyings);
 
-    const subUnderlyings =
-      accountParam === 'SUB' ? underlyings : (subComputed?.underlyings ?? []);
+    const subUnderlyings = accountParam === 'SUB' ? underlyings : subComputed?.underlyings ?? [];
     const subUsOverview = buildMarketOverview('US', subUnderlyings);
     const subHkOverview = buildMarketOverview('HK', subUnderlyings);
-    const subTradePnlUsd = roundHalfUp(
-      subUsOverview.totalPnl + subHkOverview.totalPnl / rate,
-      2,
-    );
-    const subTradePnlHkd = roundHalfUp(
-      subUsOverview.totalPnl * rate + subHkOverview.totalPnl,
-      2,
-    );
+    const subTradePnlUsd = roundHalfUp(subUsOverview.totalPnl + subHkOverview.totalPnl / rate, 2);
+    const subTradePnlHkd = roundHalfUp(subUsOverview.totalPnl * rate + subHkOverview.totalPnl, 2);
 
-    const mainUnderlyings =
-      accountParam === 'MAIN'
-        ? underlyings
-        : (mainComputed?.underlyings ?? []);
+    const mainUnderlyings = accountParam === 'MAIN' ? underlyings : mainComputed?.underlyings ?? [];
     const mainUsOverview = buildMarketOverview('US', mainUnderlyings);
     const mainHkOverview = buildMarketOverview('HK', mainUnderlyings);
-    const mainUnderlyingCount =
-      mainUsOverview.underlyingCount + mainHkOverview.underlyingCount;
+    const mainUnderlyingCount = mainUsOverview.underlyingCount + mainHkOverview.underlyingCount;
     const mainTradePnlExactHkd = roundHalfUp(
       mainUsOverview.totalPnl * rate + mainHkOverview.totalPnl,
       2,
@@ -511,38 +462,35 @@ export class TradeOrderService {
       dividendNet: roundHalfUp(us.dividendNet * rate + hk.dividendNet, 2),
     };
 
-    const [feeBreakdown, fundingRes, interestRes, ledgerRows] = await Promise.all(
-      [
-        this.queryFeeBreakdown({
-          broker,
-          account: accountParam === 'COMBINED' ? undefined : accountParam,
-          startDate,
-          endDate,
-        }),
-        this.fundingSummary({
-          broker,
-          startAt: query.startAt,
-          endAt: query.endAt,
-          usdToHkd: String(rate),
-        }),
-        this.interestSummary({
-          broker,
-          account: accountParam === 'COMBINED' ? undefined : accountParam,
-          startAt: query.startAt,
-          endAt: query.endAt,
-          usdToHkd: String(rate),
-        }),
-        this.queryAssetLedgerEvents(
-          startDate,
-          endDate,
-          accountParam === 'COMBINED' ? undefined : accountParam,
-          broker,
-        ),
-      ],
-    );
+    const [feeBreakdown, fundingRes, interestRes, ledgerRows] = await Promise.all([
+      this.queryFeeBreakdown({
+        broker,
+        account: accountParam === 'COMBINED' ? undefined : accountParam,
+        startDate,
+        endDate,
+      }),
+      this.fundingSummary({
+        broker,
+        startAt: query.startAt,
+        endAt: query.endAt,
+        usdToHkd: String(rate),
+      }),
+      this.interestSummary({
+        broker,
+        account: accountParam === 'COMBINED' ? undefined : accountParam,
+        startAt: query.startAt,
+        endAt: query.endAt,
+        usdToHkd: String(rate),
+      }),
+      this.queryAssetLedgerEvents(
+        startDate,
+        endDate,
+        accountParam === 'COMBINED' ? undefined : accountParam,
+        broker,
+      ),
+    ]);
 
-    const toHkd = (amt: number, cur: string) =>
-      cur.toUpperCase() === 'USD' ? amt * rate : amt;
+    const toHkd = (amt: number, cur: string) => (cur.toUpperCase() === 'USD' ? amt * rate : amt);
 
     let ipoHandlingFeeHkd = 0;
     let ipoHandlingCount = 0;
@@ -603,8 +551,7 @@ export class TradeOrderService {
       transferNetUsd: subNetPnlUsd,
       transferNetHkd: subNetPnlHkd,
       orderCount: subUsOverview.orderCount + subHkOverview.orderCount,
-      underlyingCount:
-        subUsOverview.underlyingCount + subHkOverview.underlyingCount,
+      underlyingCount: subUsOverview.underlyingCount + subHkOverview.underlyingCount,
       netPnlUsd: subTradePnlUsd,
       netPnlHkd: subTradePnlHkd,
       transfers: subTransfers,
@@ -615,25 +562,11 @@ export class TradeOrderService {
 
     const mainAssetExclPromoHkd = isSubOnly
       ? roundHalfUp(
-          combinedHkd.totalPnl +
-            financingCostHkd +
-            ipoFeeR +
-            mmfYieldHkd +
-            fxSpreadHkd,
+          combinedHkd.totalPnl + financingCostHkd + ipoFeeR + mmfYieldHkd + fxSpreadHkd,
           2,
         )
-      : roundHalfUp(
-          mainTradePnlHkd +
-            financingCostHkd +
-            ipoFeeR +
-            mmfYieldHkd +
-            fxSpreadHkd,
-          2,
-        );
-    const mainAssetInclPromoHkd = roundHalfUp(
-      mainAssetExclPromoHkd + promoRewardHkd,
-      2,
-    );
+      : roundHalfUp(mainTradePnlHkd + financingCostHkd + ipoFeeR + mmfYieldHkd + fxSpreadHkd, 2);
+    const mainAssetInclPromoHkd = roundHalfUp(mainAssetExclPromoHkd + promoRewardHkd, 2);
 
     const assetLedger = {
       mainUnderlyingCount,
@@ -685,11 +618,9 @@ export class TradeOrderService {
     account?: string,
     broker: BrokerFilterType = 'LONGPORT',
   ) {
-    const qb = this.cashEventRepo
-      .createQueryBuilder('c')
-      .where('c.eventType IN (:...types)', {
-        types: ['IPO_HANDLING_FEE', 'MMF_FLOW', 'PROMO_REWARD', 'FX_CONVERSION'],
-      });
+    const qb = this.cashEventRepo.createQueryBuilder('c').where('c.eventType IN (:...types)', {
+      types: ['IPO_HANDLING_FEE', 'MMF_FLOW', 'PROMO_REWARD', 'FX_CONVERSION'],
+    });
     if (broker !== 'ALL') {
       qb.andWhere('c.broker = :broker', { broker });
     }
@@ -710,21 +641,13 @@ export class TradeOrderService {
   ============================ */
   async interestSummary(query: QueryTradeOrderDto) {
     const broker = normalizeBrokerFilter(query.broker);
-    const rate =
-      Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
+    const rate = Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
     const startDate = parseStartDate(query.startAt);
     const endDate = parseEndDate(query.endAt);
 
-    const qb = this.cashEventRepo
-      .createQueryBuilder('c')
-      .where('c.eventType IN (:...types)', {
-        types: [
-          'DEBIT_INTEREST',
-          'SHORT_INTEREST',
-          'IPO_INTEREST',
-          'SBL_FEE',
-        ],
-      });
+    const qb = this.cashEventRepo.createQueryBuilder('c').where('c.eventType IN (:...types)', {
+      types: ['DEBIT_INTEREST', 'SHORT_INTEREST', 'IPO_INTEREST', 'SBL_FEE'],
+    });
     if (broker !== 'ALL') {
       qb.andWhere('c.broker = :broker', { broker });
     }
@@ -812,20 +735,11 @@ export class TradeOrderService {
       };
     });
 
-    const debitTotalHkd = roundHalfUp(
-      debitInterestHkd + debitInterestUsd * rate,
-      2,
-    );
-    const shortTotalHkd = roundHalfUp(
-      shortInterestHkd + shortInterestUsd * rate,
-      2,
-    );
+    const debitTotalHkd = roundHalfUp(debitInterestHkd + debitInterestUsd * rate, 2);
+    const shortTotalHkd = roundHalfUp(shortInterestHkd + shortInterestUsd * rate, 2);
     const ipoTotalHkd = roundHalfUp(ipoInterestHkd + ipoInterestUsd * rate, 2);
     const sblTotalHkd = roundHalfUp(sblFeeHkd + sblFeeUsd * rate, 2);
-    const pureInterestHkd = roundHalfUp(
-      debitTotalHkd + shortTotalHkd + ipoTotalHkd,
-      2,
-    );
+    const pureInterestHkd = roundHalfUp(debitTotalHkd + shortTotalHkd + ipoTotalHkd, 2);
     const totalFinancingHkd = roundHalfUp(pureInterestHkd + sblTotalHkd, 2);
 
     return {
@@ -867,8 +781,7 @@ export class TradeOrderService {
   ============================ */
   async fundingSummary(query: QueryTradeOrderDto) {
     const broker = normalizeBrokerFilter(query.broker);
-    const rate =
-      Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
+    const rate = Number(query.usdToHkd) > 0 ? Number(query.usdToHkd) : DEFAULT_USD_TO_HKD;
     const startDate = parseStartDate(query.startAt);
     const endDate = parseEndDate(query.endAt);
 
@@ -948,10 +861,7 @@ export class TradeOrderService {
     });
 
     const totalDepositHkd = roundHalfUp(depositHkd + depositUsd * rate, 2);
-    const totalWithdrawalHkd = roundHalfUp(
-      withdrawalHkd + withdrawalUsd * rate,
-      2,
-    );
+    const totalWithdrawalHkd = roundHalfUp(withdrawalHkd + withdrawalUsd * rate, 2);
     const netDepositHkd = roundHalfUp(totalDepositHkd - totalWithdrawalHkd, 2);
     const netTransferHkd = roundHalfUp(
       transferInHkd - transferOutHkd + (transferInUsd - transferOutUsd) * rate,
@@ -1016,9 +926,7 @@ export class TradeOrderService {
   async underlyings(query: QueryTradeOrderDto) {
     const { underlyings } = await this.loadAndComputeUnderlyings(query);
 
-    const sorted = [...underlyings].sort(
-      (a, b) => Math.abs(b.totalPnl) - Math.abs(a.totalPnl),
-    );
+    const sorted = [...underlyings].sort((a, b) => Math.abs(b.totalPnl) - Math.abs(a.totalPnl));
 
     const winCount = sorted.filter((u) => u.totalPnl > 0).length;
     const lossCount = sorted.filter((u) => u.totalPnl < 0).length;
@@ -1029,10 +937,7 @@ export class TradeOrderService {
       total: sorted.length,
       winCount,
       lossCount,
-      winRate:
-        decidedCount > 0
-          ? roundHalfUp((winCount / decidedCount) * 100, 1)
-          : 0,
+      winRate: decidedCount > 0 ? roundHalfUp((winCount / decidedCount) * 100, 1) : 0,
     };
   }
 
@@ -1065,10 +970,7 @@ export class TradeOrderService {
         if (endDate && t > endDate.getTime()) return false;
         return true;
       })
-      .sort(
-        (a, b) =>
-          new Date(b.tradeTime).getTime() - new Date(a.tradeTime).getTime(),
-      );
+      .sort((a, b) => new Date(b.tradeTime).getTime() - new Date(a.tradeTime).getTime());
 
     const cashEvents = allCashEvents
       .filter((c) => {
@@ -1077,29 +979,18 @@ export class TradeOrderService {
         if (endDate && t > endDate.getTime()) return false;
         return true;
       })
-      .sort(
-        (a, b) =>
-          new Date(b.eventTime).getTime() - new Date(a.eventTime).getTime(),
-      );
+      .sort((a, b) => new Date(b.eventTime).getTime() - new Date(a.eventTime).getTime());
 
     const broker = normalizeBrokerFilter(query.broker);
     const feeBreakdown = await this.queryFeeBreakdown({
       broker,
-      account:
-        query.account === 'MAIN' || query.account === 'SUB'
-          ? query.account
-          : undefined,
+      account: query.account === 'MAIN' || query.account === 'SUB' ? query.account : undefined,
       underlyingSymbol: normalized,
       startDate,
       endDate,
     });
 
-    const hindsightReview = buildHindsightReview(
-      summary,
-      summary.contracts,
-      orders,
-      cashEvents,
-    );
+    const hindsightReview = buildHindsightReview(summary, summary.contracts, orders, cashEvents);
 
     return {
       summary,
@@ -1116,23 +1007,15 @@ export class TradeOrderService {
   ============================ */
   async list(query: QueryTradeOrderDto) {
     const requestedSize = Math.trunc(Number(query.pageSize));
-    const take = Number.isFinite(requestedSize)
-      ? Math.min(200, Math.max(1, requestedSize))
-      : 50;
+    const take = Number.isFinite(requestedSize) ? Math.min(200, Math.max(1, requestedSize)) : 50;
     const requestedPage = Math.trunc(Number(query.page));
     const page = Number.isFinite(requestedPage)
-      ? Math.min(
-          Math.floor(Number.MAX_SAFE_INTEGER / take),
-          Math.max(1, requestedPage),
-        )
+      ? Math.min(Math.floor(Number.MAX_SAFE_INTEGER / take), Math.max(1, requestedPage))
       : 1;
     const skip = (page - 1) * take;
 
     const qb = TradeOrderQueryBuilder.build(this.repo, query);
-    qb.orderBy('o.tradeTime', 'DESC')
-      .addOrderBy('o.id', 'DESC')
-      .skip(skip)
-      .take(take);
+    qb.orderBy('o.tradeTime', 'DESC').addOrderBy('o.id', 'DESC').skip(skip).take(take);
 
     const [items, total] = await qb.getManyAndCount();
 
@@ -1149,8 +1032,7 @@ export class TradeOrderService {
   ============================ */
   async accountSummary(query: QueryTradeOrderDto) {
     const { underlyings } = await this.loadAndComputeUnderlyings(query);
-    const targetMarket =
-      query.market === 'HK' || query.market === 'US' ? query.market : undefined;
+    const targetMarket = query.market === 'HK' || query.market === 'US' ? query.market : undefined;
 
     if (targetMarket) {
       const m = buildMarketOverview(targetMarket, underlyings);
@@ -1172,10 +1054,7 @@ export class TradeOrderService {
     const overview = await this.overview(query);
     return {
       orderCount: overview.combinedUsd.orderCount,
-      buyAmount: roundHalfUp(
-        overview.us.buyAmount + overview.hk.buyAmount / overview.usdToHkd,
-        2,
-      ),
+      buyAmount: roundHalfUp(overview.us.buyAmount + overview.hk.buyAmount / overview.usdToHkd, 2),
       sellAmount: roundHalfUp(
         overview.us.sellAmount + overview.hk.sellAmount / overview.usdToHkd,
         2,

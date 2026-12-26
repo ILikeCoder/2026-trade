@@ -1,8 +1,5 @@
 import type { SelectQueryBuilder, Repository } from 'typeorm';
-import {
-  normalizeBrokerFilter,
-  type TradeOrder,
-} from './entities/trade-order.entity';
+import { normalizeBrokerFilter, type TradeOrder } from './entities/trade-order.entity';
 import type { QueryTradeOrderDto } from './dto/query-trade-order.dto';
 import { normalizeSymbol } from '../sync/sync.utils';
 
@@ -71,10 +68,9 @@ export class TradeOrderQueryBuilder {
 
     const search = query.search?.trim();
     if (search) {
-      qb.andWhere(
-        '(o.symbol ILIKE :kw OR o.underlyingSymbol ILIKE :kw OR o.stockName ILIKE :kw)',
-        { kw: `%${search}%` },
-      );
+      qb.andWhere('(o.symbol ILIKE :kw OR o.underlyingSymbol ILIKE :kw OR o.stockName ILIKE :kw)', {
+        kw: `%${search}%`,
+      });
     }
 
     const startDate = parseStartDate(query.startAt);

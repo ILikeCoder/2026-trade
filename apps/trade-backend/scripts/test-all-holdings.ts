@@ -39,9 +39,9 @@ for (const [market, marketOrders] of marketMap.entries()) {
   console.log(`持仓数量: ${holdingMap.size}`);
   for (const [symbol, holding] of holdingMap.entries()) {
     console.log(
-      `  ${symbol.padEnd(20)} | qty: ${String(holding.qty).padStart(
-        6,
-      )} | cost: ${String(holding.cost.toFixed(2)).padStart(10)}`,
+      `  ${symbol.padEnd(20)} | qty: ${String(holding.qty).padStart(6)} | cost: ${String(
+        holding.cost.toFixed(2),
+      ).padStart(10)}`,
     );
   }
 }
@@ -61,8 +61,8 @@ for (const [symbol, holding] of allHoldings.entries()) {
   else market = '期权';
 
   console.log(
-    `  ${symbol.padEnd(30)} [${market}] | qty: ${String(holding.qty).padStart(
-      6,
-    )} | cost: ${String(holding.cost.toFixed(2)).padStart(10)}`,
+    `  ${symbol.padEnd(30)} [${market}] | qty: ${String(holding.qty).padStart(6)} | cost: ${String(
+      holding.cost.toFixed(2),
+    ).padStart(10)}`,
   );
 }

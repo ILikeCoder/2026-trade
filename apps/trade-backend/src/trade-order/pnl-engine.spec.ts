@@ -1,10 +1,6 @@
 import type { TradeOrder } from './entities/trade-order.entity';
 import type { TradeCashEvent } from './entities/trade-cash-event.entity';
-import {
-  aggregateByUnderlying,
-  buildMarketOverview,
-  computeContractSummaries,
-} from './pnl-engine';
+import { aggregateByUnderlying, buildMarketOverview, computeContractSummaries } from './pnl-engine';
 import {
   computeExactExecutionAmount,
   computeOrderAmount,
@@ -85,12 +81,7 @@ describe('pnl-engine & cashFlow precision', () => {
       ],
       new Map([['TSLA.US', 120]]),
     );
-    expect(contracts.map((c) => c.broker)).toEqual([
-      'LONGPORT',
-      'TIGER',
-      'IBKR',
-      'HSTONG',
-    ]);
+    expect(contracts.map((c) => c.broker)).toEqual(['LONGPORT', 'TIGER', 'IBKR', 'HSTONG']);
     expect(aggregateByUnderlying(contracts)[0]).toMatchObject({
       holdingQty: 30,
       holdingCost: 2400,
@@ -349,8 +340,7 @@ describe('pnl-engine & cashFlow precision', () => {
       balance: '3744.00',
       currency: 'HKD',
       symbol: null,
-      description:
-        '#57176.HK SG#XIAMIRP2812R: PAYMENT FOLLOWING MCE ... , Held:2080000',
+      description: '#57176.HK SG#XIAMIRP2812R: PAYMENT FOLLOWING MCE ... , Held:2080000',
     });
     expect(cbbc?.symbol).toBe('57176.HK');
     expect(cbbc?.underlyingSymbol).toBe('1810.HK');

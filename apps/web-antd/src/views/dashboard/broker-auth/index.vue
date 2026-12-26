@@ -202,7 +202,8 @@ onMounted(() => {
           </div>
           <p class="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             所有券商 Token、App Secret、RSA 私钥均加密写入本地 PostgreSQL
-            数据库（<code>broker_config</code> 表）并同步刷新服务端内存缓存，<strong>绝不写入代码文件</strong>。保存后即时生效，无需重启后端服务；更新单项密钥时，其余密钥框留空即可保留原值。
+            数据库（<code>broker_config</code>
+            表）并同步刷新服务端内存缓存，<strong>绝不写入代码文件</strong>。保存后即时生效，无需重启后端服务；更新单项密钥时，其余密钥框留空即可保留原值。
           </p>
         </div>
 
@@ -221,7 +222,9 @@ onMounted(() => {
             <div class="text-[11px] text-emerald-700 dark:text-emerald-300">
               已就绪
             </div>
-            <div class="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+            <div
+              class="text-lg font-bold text-emerald-600 dark:text-emerald-400"
+            >
               {{ vaultStats.configured }} 家
             </div>
           </div>
@@ -316,10 +319,7 @@ onMounted(() => {
             </div>
 
             <!-- 表单字段 -->
-            <div
-              v-if="formDrafts[item.broker]"
-              class="mt-4 space-y-3"
-            >
+            <div v-if="formDrafts[item.broker]" class="mt-4 space-y-3">
               <div v-for="field in item.fields" :key="field.key">
                 <div class="mb-1 flex items-center justify-between text-xs">
                   <span class="font-medium text-slate-700 dark:text-slate-200">
@@ -386,7 +386,10 @@ onMounted(() => {
               show-icon
             >
               <template #description>
-                <span v-if="item.lastTestedAt" class="text-[11px] text-slate-400">
+                <span
+                  v-if="item.lastTestedAt"
+                  class="text-[11px] text-slate-400"
+                >
                   检测时间：{{ formatTime(item.lastTestedAt) }}
                 </span>
               </template>

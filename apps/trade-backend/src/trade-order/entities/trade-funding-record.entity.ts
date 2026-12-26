@@ -7,11 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type FundingRecordType =
-  | 'DEPOSIT'
-  | 'WITHDRAWAL'
-  | 'TRANSFER_IN'
-  | 'TRANSFER_OUT';
+export type FundingRecordType = 'DEPOSIT' | 'WITHDRAWAL' | 'TRANSFER_IN' | 'TRANSFER_OUT';
 
 import type { BrokerType } from './trade-order.entity';
 

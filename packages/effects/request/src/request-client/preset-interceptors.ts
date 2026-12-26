@@ -32,7 +32,9 @@ export const defaultResponseInterceptor = ({
             ? successCode(responseData[codeField])
             : responseData[codeField] === successCode
         ) {
-          return isFunction(dataField) ? dataField(responseData) : responseData[dataField];
+          return isFunction(dataField)
+            ? dataField(responseData)
+            : responseData[dataField];
         }
       }
       throw Object.assign({}, response, { response });
@@ -106,7 +108,7 @@ export const authenticateResponseInterceptor = ({
 };
 
 export const errorMessageResponseInterceptor = (
-  makeErrorMessage?: MakeErrorMessageFn
+  makeErrorMessage?: MakeErrorMessageFn,
 ): ResponseInterceptorConfig => {
   return {
     rejected: (error: any) => {

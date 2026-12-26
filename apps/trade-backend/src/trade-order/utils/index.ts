@@ -86,11 +86,7 @@ export function calculatePnlWithShortSupport(orders: TradeOrder[]): {
       // FIFO 已实现盈亏（支持做空）
       // 股票：price 差 * 股数
       // 期权：price 差 * 张数 * 100（合约乘数）
-      realizedPnl +=
-        (price - head.price) *
-        matchedQty *
-        moneyMultiplier *
-        Math.sign(head.qty);
+      realizedPnl += (price - head.price) * matchedQty * moneyMultiplier * Math.sign(head.qty);
 
       // 更新剩余
       head.qty += matchedQty * Math.sign(remainQty);
@@ -162,14 +158,10 @@ export async function buildAccountSummary(
       .toFixed(2),
   );
 
-  const totalFee = Number(
-    orders.reduce((s, o) => s + Number(o.feeTotal || 0), 0).toFixed(2),
-  );
+  const totalFee = Number(orders.reduce((s, o) => s + Number(o.feeTotal || 0), 0).toFixed(2));
 
   // 只统计多头持仓（qty > 0），不计入空头
-  const holdingCount = Array.from(holdingMap.values()).filter(
-    (h) => h.qty > 0,
-  ).length;
+  const holdingCount = Array.from(holdingMap.values()).filter((h) => h.qty > 0).length;
 
   // 📊 计算未实现盈亏（持仓盈亏）
   let unrealizedPnl = 0;
@@ -267,9 +259,7 @@ export async function buildSymbolSummary(
   );
 
   // 手续费用全部订单计算
-  const totalFee = Number(
-    orders.reduce((s, o) => s + Number(o.feeTotal || 0), 0).toFixed(2),
-  );
+  const totalFee = Number(orders.reduce((s, o) => s + Number(o.feeTotal || 0), 0).toFixed(2));
 
   // 🔄 只基于当前建仓周期计算持仓成本
   const cycleOnlyBuyAmount = Number(
@@ -289,9 +279,7 @@ export async function buildSymbolSummary(
   // 摊薄成本 = (当前周期买入 - 当前周期卖出) / 当前持仓数量
   const dilutedCostTotal = cycleOnlyBuyAmount - cycleOnlySellAmount;
   const holdingCost =
-    holdingQty !== 0
-      ? Number((dilutedCostTotal / Math.abs(holdingQty)).toFixed(2))
-      : 0;
+    holdingQty !== 0 ? Number((dilutedCostTotal / Math.abs(holdingQty)).toFixed(2)) : 0;
 
   let currentPrice = 0;
   let marketValue = 0;
@@ -324,9 +312,7 @@ export async function buildSymbolSummary(
       .toFixed(2),
   );
 
-  const totalPnlCalc = Number(
-    (marketValue + allSellAmount - allBuyAmount - totalFee).toFixed(2),
-  );
+  const totalPnlCalc = Number((marketValue + allSellAmount - allBuyAmount - totalFee).toFixed(2));
 
   return {
     symbol,

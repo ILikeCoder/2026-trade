@@ -20,9 +20,9 @@ console.log('\n明细：');
 for (const [symbol, holding] of holdingMap.entries()) {
   const type = holding.qty > 0 ? '多头' : '空头';
   console.log(
-    `[${type}] ${symbol.padEnd(30)} | qty: ${String(holding.qty).padStart(
-      8,
-    )} | cost: ${String(holding.cost.toFixed(2)).padStart(12)}`,
+    `[${type}] ${symbol.padEnd(30)} | qty: ${String(holding.qty).padStart(8)} | cost: ${String(
+      holding.cost.toFixed(2),
+    ).padStart(12)}`,
   );
 }
 

@@ -83,10 +83,7 @@ export function inferUnderlyingSymbol(
   return normalized;
 }
 
-export function inferMarketFromSymbol(
-  symbol: string,
-  fallback: SyncMarket = 'US',
-): SyncMarket {
+export function inferMarketFromSymbol(symbol: string, fallback: SyncMarket = 'US'): SyncMarket {
   const upper = symbol.trim().toUpperCase();
   if (upper.endsWith('.HK')) {
     return 'HK';
@@ -97,10 +94,7 @@ export function inferMarketFromSymbol(
   return fallback;
 }
 
-export function inferInstrumentType(
-  symbol: string,
-  stockName = '',
-): InstrumentType {
+export function inferInstrumentType(symbol: string, stockName = ''): InstrumentType {
   const trimmedSymbol = symbol.trim().toUpperCase();
   const trimmedName = stockName.trim();
 
@@ -142,8 +136,7 @@ export function computeExactExecutionAmount(
   contractMultiplier: number,
 ): number {
   const raw = fills.reduce(
-    (sum, fill) =>
-      sum + Number(fill.price) * Math.abs(Number(fill.quantity)) * contractMultiplier,
+    (sum, fill) => sum + Number(fill.price) * Math.abs(Number(fill.quantity)) * contractMultiplier,
     0,
   );
   return roundHalfUp(raw, 2);
@@ -152,11 +145,7 @@ export function computeExactExecutionAmount(
 /**
  * 将时间范围切分为固定天数的窗口，避免 LongPort 单次查询超过条数或时间跨度限制
  */
-export function buildTimeWindows(
-  startAt: Date,
-  endAt: Date,
-  windowDays = 60,
-): TimeWindow[] {
+export function buildTimeWindows(startAt: Date, endAt: Date, windowDays = 60): TimeWindow[] {
   const windows: TimeWindow[] = [];
   const stepMs = windowDays * 24 * 60 * 60 * 1000;
   let cursor = startAt.getTime();
@@ -181,10 +170,7 @@ export function buildTimeWindows(
 /**
  * 兼容 LongPort SDK 枚举数字与 toJSON 字符串
  */
-export function normalizeEnumLabel(
-  val: unknown,
-  fallbackMap: Record<number, string>,
-): string {
+export function normalizeEnumLabel(val: unknown, fallbackMap: Record<number, string>): string {
   if (typeof val === 'string' && val.trim().length > 0) {
     return val.trim();
   }
@@ -283,13 +269,8 @@ const US_FEE_NAME_MAP: Record<string, string> = {
   OptionsTradingActivityFee: '期权交易活动费',
 };
 
-export function mapFeeName(
-  market: SyncMarket,
-  code: string,
-  brokerName?: string,
-): string {
-  const mapped =
-    market === 'HK' ? HK_FEE_NAME_MAP[code] : US_FEE_NAME_MAP[code];
+export function mapFeeName(market: SyncMarket, code: string, brokerName?: string): string {
+  const mapped = market === 'HK' ? HK_FEE_NAME_MAP[code] : US_FEE_NAME_MAP[code];
   if (mapped) {
     return mapped;
   }
@@ -299,10 +280,15 @@ export function mapFeeName(
   return code || '其他交易费用';
 }
 
-export function extractFeeTotal(chargeDetail: {
-  totalAmount?: unknown;
-  items?: Array<{ fees?: Array<{ amount?: unknown }> }>;
-} | null | undefined): number {
+export function extractFeeTotal(
+  chargeDetail:
+    | {
+        totalAmount?: unknown;
+        items?: Array<{ fees?: Array<{ amount?: unknown }> }>;
+      }
+    | null
+    | undefined,
+): number {
   if (!chargeDetail) {
     return 0;
   }
@@ -333,9 +319,7 @@ export function resolveTradeTime(params: {
     const filledTimes = params.history
       .filter((h) => {
         const label = normalizeEnumLabel(h.status, ORDER_STATUS_LABELS);
-        return (
-          (label === 'Filled' || label === 'PartialFilled') && h.time != null
-        );
+        return (label === 'Filled' || label === 'PartialFilled') && h.time != null;
       })
       .map((h) => new Date(h.time!).getTime())
       .filter((t) => !Number.isNaN(t));
@@ -384,9 +368,7 @@ const SYMBOL_IN_DESC_REGEX = /(?:#|\b)(\d{4,5}\.HK|[A-Z][A-Z0-9]{0,9}\.US)\b/i;
 const SPLIT_US_SYMBOL_REGEX = /^([A-Z][A-Z0-9]{0,9})\(US[A-Z0-9]+\)/i;
 const HELD_QTY_REGEX = /Held:\s*(\d+)/i;
 
-export function extractSymbolFromCashFlow(
-  cf: RawCashFlowInput,
-): string | null {
+export function extractSymbolFromCashFlow(cf: RawCashFlowInput): string | null {
   if (cf.symbol && cf.symbol.trim().length > 0) {
     return normalizeSymbol(cf.symbol);
   }
@@ -435,10 +417,7 @@ export function parseCashFlowToEvent(
     const extracted = extractSymbolFromCashFlow(cf);
     const isCbbc = extracted ? inferInstrumentType(extracted, desc) === 'CBBC' : false;
     eventType = isCbbc ? 'CORP_ACTION_FEE' : 'DIVIDEND_FEE';
-  } else if (
-    flowName === 'Others' &&
-    /split|cash residual|consolidation|reverse/i.test(desc)
-  ) {
+  } else if (flowName === 'Others' && /split|cash residual|consolidation|reverse/i.test(desc)) {
     eventType = 'SPLIT_RESIDUAL';
     closeRemainingPosition = true;
   } else if (flowName === 'Short Selling Interest') {
@@ -472,9 +451,7 @@ export function parseCashFlowToEvent(
     eventType === 'MMF_FLOW' ||
     eventType === 'PROMO_REWARD' ||
     eventType === 'FX_CONVERSION';
-  const extractedSymbol = isAccountLevelEvent
-    ? null
-    : extractSymbolFromCashFlow(cf);
+  const extractedSymbol = isAccountLevelEvent ? null : extractSymbolFromCashFlow(cf);
   const symbol = extractedSymbol ?? (isAccountLevelEvent ? 'ACCOUNT' : null);
   if (!symbol) {
     return null;
@@ -485,14 +462,11 @@ export function parseCashFlowToEvent(
       ? cf.currency?.toUpperCase() === 'HKD'
         ? 'HK'
         : 'US'
-      : inferMarketFromSymbol(
-          symbol,
-          cf.currency?.toUpperCase() === 'HKD' ? 'HK' : 'US',
-        );
+      : inferMarketFromSymbol(symbol, cf.currency?.toUpperCase() === 'HKD' ? 'HK' : 'US');
   const underlyingSymbol =
     symbol === 'ACCOUNT'
       ? 'ACCOUNT'
-      : (knownUnderlyingMap?.get(symbol) ?? inferUnderlyingSymbol(symbol, desc));
+      : knownUnderlyingMap?.get(symbol) ?? inferUnderlyingSymbol(symbol, desc);
   const eventTime = new Date(cf.businessTime);
   const baseHashInput = [
     eventTime.toISOString(),
@@ -503,8 +477,7 @@ export function parseCashFlowToEvent(
     desc,
     String(occurrenceIndex),
   ].join('|');
-  const hashInput =
-    accountType === 'SUB' ? `SUB|${baseHashInput}` : baseHashInput;
+  const hashInput = accountType === 'SUB' ? `SUB|${baseHashInput}` : baseHashInput;
   const eventKey = createHash('sha256').update(hashInput).digest('hex').slice(0, 32);
 
   return {
@@ -567,10 +540,7 @@ export function parseCashFlowToFundingRecord(
     desc,
     String(occurrenceIndex),
   ].join('|');
-  const eventKey = createHash('sha256')
-    .update(hashInput)
-    .digest('hex')
-    .slice(0, 32);
+  const eventKey = createHash('sha256').update(hashInput).digest('hex').slice(0, 32);
 
   return {
     eventKey,

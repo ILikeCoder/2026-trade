@@ -14,12 +14,7 @@ import { TigerSyncService } from './tiger-sync.service';
 @Module({
   imports: [
     QuoteModule,
-    TypeOrmModule.forFeature([
-      TradeOrder,
-      TradeOrderFee,
-      TradeCashEvent,
-      TradeFundingRecord,
-    ]),
+    TypeOrmModule.forFeature([TradeOrder, TradeOrderFee, TradeCashEvent, TradeFundingRecord]),
   ],
   controllers: [SyncController],
   providers: [SyncService, TigerSyncService, HstongSyncService, IbkrSyncService],

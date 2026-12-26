@@ -3,10 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Config, Market, OrderSide, TradeContext } from 'longport';
 
-import {
-  TradeOrder,
-  type AccountType,
-} from '../trade-order/entities/trade-order.entity';
+import { TradeOrder, type AccountType } from '../trade-order/entities/trade-order.entity';
 import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
 import { TradeCashEvent } from '../trade-order/entities/trade-cash-event.entity';
 import { TradeFundingRecord } from '../trade-order/entities/trade-funding-record.entity';
@@ -92,15 +89,9 @@ export class SyncService {
   private readonly logger = new Logger(SyncService.name);
   private readonly longPortRequestIntervalMs = 350;
   private readonly maxRateLimitRetries = 5;
-  private readonly runningSyncs = new Map<
-    string,
-    Promise<SyncMarketResult>
-  >();
+  private readonly runningSyncs = new Map<string, Promise<SyncMarketResult>>();
   private readonly tradeCtxMap = new Map<AccountType, TradeContext>();
-  private readonly tradeCtxPromiseMap = new Map<
-    AccountType,
-    Promise<TradeContext>
-  >();
+  private readonly tradeCtxPromiseMap = new Map<AccountType, Promise<TradeContext>>();
 
   constructor(
     @InjectRepository(TradeOrder)
@@ -168,9 +159,7 @@ export class SyncService {
 
   async getStatus() {
     const creds = this.resolveLongPortCreds();
-    const configured = Boolean(
-      creds.appKey && creds.appSecret && creds.accessToken,
-    );
+    const configured = Boolean(creds.appKey && creds.appSecret && creds.accessToken);
     const orderCount = await this.tradeOrderRepo.count({
       where: { broker: 'LONGPORT' },
     });
@@ -183,13 +172,11 @@ export class SyncService {
       orderCount,
       mode: 'LongPort OpenAPI SDK',
       message: configured
-        ? `长桥 OpenAPI 已连接（${this.hasSubAccountToken() ? '含主账户 + 日内融子账户' : '主账户'}）`
+        ? `长桥 OpenAPI 已连接（${
+            this.hasSubAccountToken() ? '含主账户 + 日内融子账户' : '主账户'
+          }）`
         : '未检测到长桥 OpenAPI 凭证（请配置 LONGPORT_APP_KEY / LONGPORT_APP_SECRET / LONGPORT_ACCESS_TOKEN）',
-      requiredEnv: [
-        'LONGPORT_APP_KEY',
-        'LONGPORT_APP_SECRET',
-        'LONGPORT_ACCESS_TOKEN',
-      ],
+      requiredEnv: ['LONGPORT_APP_KEY', 'LONGPORT_APP_SECRET', 'LONGPORT_ACCESS_TOKEN'],
     };
   }
 
@@ -266,27 +253,23 @@ export class SyncService {
     );
   }
 
-  private async runLongPortRequest<T>(
-    action: () => Promise<T>,
-    description: string,
-  ): Promise<T> {
+  private async runLongPortRequest<T>(action: () => Promise<T>, description: string): Promise<T> {
     let retry = 0;
 
     while (true) {
       try {
         return await action();
       } catch (error) {
-        if (
-          !this.isRetryableError(error) ||
-          retry >= this.maxRateLimitRetries
-        ) {
+        if (!this.isRetryableError(error) || retry >= this.maxRateLimitRetries) {
           throw error;
         }
 
         retry += 1;
         const delayMs = 2_000 * retry;
         this.logger.warn(
-          `LongPort transient error (${error instanceof Error ? error.message : String(error)}): ${description}, retry=${retry}, delay=${delayMs}ms`,
+          `LongPort transient error (${
+            error instanceof Error ? error.message : String(error)
+          }): ${description}, retry=${retry}, delay=${delayMs}ms`,
         );
         await this.sleep(delayMs);
       }
@@ -300,8 +283,7 @@ export class SyncService {
     const accountsToSync = this.resolveAccounts(params.account ?? 'ALL');
     const marketParam: SyncMarketParam = params.market ?? 'ALL';
     const mode: SyncMode = params.mode ?? 'incremental';
-    const marketsToSync: SyncMarket[] =
-      marketParam === 'ALL' ? ['US', 'HK'] : [marketParam];
+    const marketsToSync: SyncMarket[] = marketParam === 'ALL' ? ['US', 'HK'] : [marketParam];
 
     const marketResults: SyncMarketResult[] = [];
     let cashEventsSynced = 0;
@@ -319,9 +301,7 @@ export class SyncService {
 
       const cashEventResult = await this.syncCashEvents({
         account,
-        startAt: params.startAt
-          ? new Date(params.startAt)
-          : DEFAULT_HISTORY_START,
+        startAt: params.startAt ? new Date(params.startAt) : DEFAULT_HISTORY_START,
         endAt: params.endAt ? new Date(params.endAt) : new Date(),
       });
       cashEventsSynced += cashEventResult.synced;
@@ -418,10 +398,7 @@ export class SyncService {
     }
 
     const latestMs = new Date(stats.maxTradeTime).getTime();
-    const startMs = Math.max(
-      DEFAULT_HISTORY_START.getTime(),
-      latestMs - INCREMENTAL_OVERLAP_MS,
-    );
+    const startMs = Math.max(DEFAULT_HISTORY_START.getTime(), latestMs - INCREMENTAL_OVERLAP_MS);
 
     return {
       startAt: new Date(startMs),
@@ -440,11 +417,7 @@ export class SyncService {
     const windows = buildTimeWindows(startAt, endAt, 60);
     const lpMarket = market === 'US' ? Market.US : Market.HK;
 
-    const recordOrder = (
-      orderId: string,
-      executionTime?: Date | null,
-      fill?: ExecutionFill,
-    ) => {
+    const recordOrder = (orderId: string, executionTime?: Date | null, fill?: ExecutionFill) => {
       let item = discovered.get(orderId);
       const nextTime = executionTime ? new Date(executionTime) : undefined;
       if (!item) {
@@ -457,8 +430,7 @@ export class SyncService {
         discovered.set(orderId, item);
       } else if (
         nextTime &&
-        (!item.executionTime ||
-          nextTime.getTime() > item.executionTime.getTime())
+        (!item.executionTime || nextTime.getTime() > item.executionTime.getTime())
       ) {
         item.executionTime = nextTime;
       }
@@ -556,22 +528,13 @@ export class SyncService {
     options: { mode: SyncMode; startAt?: string; endAt?: string },
   ): Promise<SyncMarketResult> {
     const tradeCtx = await this.getTradeContext(account);
-    const { startAt, endAt, effectiveMode } = await this.resolveSyncRange(
-      account,
-      market,
-      options,
-    );
+    const { startAt, endAt, effectiveMode } = await this.resolveSyncRange(account, market, options);
 
     this.logger.log(
       `🚀 Sync start | account=${account} | market=${market} | mode=${effectiveMode} | ${startAt.toISOString()} ~ ${endAt.toISOString()}`,
     );
 
-    const discoveredMap = await this.discoverExecutedOrders(
-      tradeCtx,
-      market,
-      startAt,
-      endAt,
-    );
+    const discoveredMap = await this.discoverExecutedOrders(tradeCtx, market, startAt, endAt);
     const orderIds = Array.from(discoveredMap.keys());
 
     const existingRows =
@@ -630,10 +593,7 @@ export class SyncService {
         const quantity = isBuy ? executedQty : -executedQty;
         const normalizedSym = normalizeSymbol(detail.symbol);
         const correctedMarket = inferMarketFromSymbol(normalizedSym, market);
-        const instrumentType = inferInstrumentType(
-          normalizedSym,
-          detail.stockName,
-        );
+        const instrumentType = inferInstrumentType(normalizedSym, detail.stockName);
         const underlyingSymbol = inferUnderlyingSymbol(
           normalizedSym,
           detail.stockName,
@@ -646,24 +606,13 @@ export class SyncService {
           0,
         );
         const amount =
-          discoveredInfo &&
-          discoveredInfo.fills.length > 0 &&
-          fillQtySum === executedQty
-            ? computeExactExecutionAmount(
-                discoveredInfo.fills,
-                contractMultiplier,
-              )
+          discoveredInfo && discoveredInfo.fills.length > 0 && fillQtySum === executedQty
+            ? computeExactExecutionAmount(discoveredInfo.fills, contractMultiplier)
             : computeOrderAmount(price, executedQty, contractMultiplier);
         const feeTotal = extractFeeTotal(detail.chargeDetail);
-        const orderStatus = normalizeEnumLabel(
-          detail.status,
-          ORDER_STATUS_LABELS,
-        );
+        const orderStatus = normalizeEnumLabel(detail.status, ORDER_STATUS_LABELS);
         const orderTag = normalizeEnumLabel(detail.tag, ORDER_TAG_LABELS);
-        const orderType = normalizeEnumLabel(
-          detail.orderType,
-          ORDER_TYPE_LABELS,
-        );
+        const orderType = normalizeEnumLabel(detail.orderType, ORDER_TYPE_LABELS);
         const tradeTime = resolveTradeTime({
           executionTime: discoveredInfo?.executionTime,
           history: detail.history,
@@ -762,11 +711,7 @@ export class SyncService {
   /* =========================
      同步资金流水中的分红 / 税费 / 爆证结算 / 合股残值 / 做空利息 / 出入金
   ========================= */
-  async syncCashEvents(params?: {
-    account?: AccountType;
-    startAt?: Date;
-    endAt?: Date;
-  }) {
+  async syncCashEvents(params?: { account?: AccountType; startAt?: Date; endAt?: Date }) {
     const account: AccountType = params?.account ?? 'MAIN';
     const tradeCtx = await this.getTradeContext(account);
     const startAt = params?.startAt ?? DEFAULT_HISTORY_START;
@@ -782,20 +727,13 @@ export class SyncService {
     for (const row of orderRows) {
       const sym = normalizeSymbol(row.symbol);
       const underlying =
-        row.underlyingSymbol ||
-        inferUnderlyingSymbol(sym, row.stockName, row.instrumentType);
+        row.underlyingSymbol || inferUnderlyingSymbol(sym, row.stockName, row.instrumentType);
       knownUnderlyingMap.set(sym, underlying);
     }
 
     const seenKeys = new Map<string, number>();
-    const parsedEvents = new Map<
-      string,
-      ReturnType<typeof parseCashFlowToEvent>
-    >();
-    const parsedFunding = new Map<
-      string,
-      ReturnType<typeof parseCashFlowToFundingRecord>
-    >();
+    const parsedEvents = new Map<string, ReturnType<typeof parseCashFlowToEvent>>();
+    const parsedFunding = new Map<string, ReturnType<typeof parseCashFlowToFundingRecord>>();
 
     for (const win of windows) {
       let page = 1;
@@ -832,12 +770,7 @@ export class SyncService {
             description: raw.description,
           };
 
-          const parsed = parseCashFlowToEvent(
-            rawInput,
-            count,
-            knownUnderlyingMap,
-            account,
-          );
+          const parsed = parseCashFlowToEvent(rawInput, count, knownUnderlyingMap, account);
           if (parsed) {
             parsedEvents.set(parsed.eventKey, parsed);
           }
@@ -861,20 +794,16 @@ export class SyncService {
     let synced = 0;
     for (const ev of parsedEvents.values()) {
       if (!ev) continue;
-      await this.tradeCashEventRepo.upsert(
-        { ...ev, broker: 'LONGPORT', accountType: account },
-        ['eventKey'],
-      );
+      await this.tradeCashEventRepo.upsert({ ...ev, broker: 'LONGPORT', accountType: account }, [
+        'eventKey',
+      ]);
       synced++;
     }
 
     let fundingSynced = 0;
     for (const rec of parsedFunding.values()) {
       if (!rec) continue;
-      await this.tradeFundingRepo.upsert(
-        { ...rec, broker: 'LONGPORT' },
-        ['eventKey'],
-      );
+      await this.tradeFundingRepo.upsert({ ...rec, broker: 'LONGPORT' }, ['eventKey']);
       fundingSynced++;
     }
 
@@ -887,9 +816,7 @@ export class SyncService {
   /* =========================
      快速修复历史订单的 underlyingSymbol 与逐笔精确成交额
   ========================= */
-  async repairHistoricalOrdersAndSyncCashEvents(
-    accountParam: 'MAIN' | 'SUB' | 'ALL' = 'ALL',
-  ) {
+  async repairHistoricalOrdersAndSyncCashEvents(accountParam: 'MAIN' | 'SUB' | 'ALL' = 'ALL') {
     const accounts = this.resolveAccounts(accountParam);
     let totalOrders = 0;
     let underlyingUpdated = 0;
@@ -912,10 +839,7 @@ export class SyncService {
       totalOrders += allOrders.length;
       const windows = buildTimeWindows(DEFAULT_HISTORY_START, new Date(), 60);
 
-      const fillsByOrderId = new Map<
-        string,
-        { fills: ExecutionFill[]; seen: Set<string> }
-      >();
+      const fillsByOrderId = new Map<string, { fills: ExecutionFill[]; seen: Set<string> }>();
       for (const win of windows) {
         const execs = await this.runLongPortRequest(
           () =>
@@ -949,8 +873,7 @@ export class SyncService {
               (o) =>
                 o.market === 'HK' &&
                 (o.instrumentType ??
-                  inferInstrumentType(normalizeSymbol(o.symbol), o.stockName)) ===
-                  'STOCK' &&
+                  inferInstrumentType(normalizeSymbol(o.symbol), o.stockName)) === 'STOCK' &&
                 !this.hasCjk(o.stockName),
             )
             .map((o) => normalizeSymbol(o.symbol)),
@@ -964,8 +887,7 @@ export class SyncService {
       for (const order of allOrders) {
         const normalizedSym = normalizeSymbol(order.symbol);
         const instrumentType =
-          order.instrumentType ??
-          inferInstrumentType(normalizedSym, order.stockName);
+          order.instrumentType ?? inferInstrumentType(normalizedSym, order.stockName);
         const underlyingSymbol = inferUnderlyingSymbol(
           normalizedSym,
           order.stockName,
@@ -974,9 +896,7 @@ export class SyncService {
         const contractMultiplier =
           order.contractMultiplier || getContractMultiplier(instrumentType);
         const nextStockName =
-          order.market === 'HK' &&
-          instrumentType === 'STOCK' &&
-          !this.hasCjk(order.stockName)
+          order.market === 'HK' && instrumentType === 'STOCK' && !this.hasCjk(order.stockName)
             ? hkChineseNames.get(normalizedSym) || order.stockName
             : order.stockName;
 
@@ -985,27 +905,16 @@ export class SyncService {
         const absQty = Math.abs(Number(order.quantity));
 
         if (bucket && bucket.fills.length > 0) {
-          const fillQtySum = bucket.fills.reduce(
-            (s, f) => s + Math.abs(f.quantity),
-            0,
-          );
+          const fillQtySum = bucket.fills.reduce((s, f) => s + Math.abs(f.quantity), 0);
           if (fillQtySum === absQty) {
-            nextAmount = computeExactExecutionAmount(
-              bucket.fills,
-              contractMultiplier,
-            );
+            nextAmount = computeExactExecutionAmount(bucket.fills, contractMultiplier);
           }
         } else {
-          nextAmount = computeOrderAmount(
-            Number(order.price),
-            absQty,
-            contractMultiplier,
-          );
+          nextAmount = computeOrderAmount(Number(order.price), absQty, contractMultiplier);
         }
 
         const needUpdateUnderlying = order.underlyingSymbol !== underlyingSymbol;
-        const needUpdateAmount =
-          Math.abs(nextAmount - Number(order.amount)) > 1e-6;
+        const needUpdateAmount = Math.abs(nextAmount - Number(order.amount)) > 1e-6;
         const needUpdateName = nextStockName !== order.stockName;
 
         if (needUpdateUnderlying || needUpdateAmount || needUpdateName) {
@@ -1122,10 +1031,7 @@ export class SyncService {
       if (ev.closeRemainingPosition) {
         closedAllSymbols.add(sym);
       } else if (ev.settledQuantity) {
-        settledBySymbol.set(
-          sym,
-          (settledBySymbol.get(sym) ?? 0) + Number(ev.settledQuantity),
-        );
+        settledBySymbol.set(sym, (settledBySymbol.get(sym) ?? 0) + Number(ev.settledQuantity));
       }
     }
 
@@ -1144,9 +1050,7 @@ export class SyncService {
     for (const r of dbRows) {
       const sym = normalizeSymbol(r.symbol);
       const rawQty = Number(r.netQty);
-      const adjustedQty = closedAllSymbols.has(sym)
-        ? 0
-        : rawQty + (settledBySymbol.get(sym) ?? 0);
+      const adjustedQty = closedAllSymbols.has(sym) ? 0 : rawQty + (settledBySymbol.get(sym) ?? 0);
       if (adjustedQty !== 0) {
         dbMap.set(sym, {
           symbol: sym,
@@ -1181,9 +1085,7 @@ export class SyncService {
           stockName: broker?.stockName ?? db?.stockName ?? '',
           market: broker?.market ?? db?.market ?? inferMarketFromSymbol(symbol),
           instrumentType:
-            broker?.instrumentType ??
-            db?.instrumentType ??
-            inferInstrumentType(symbol),
+            broker?.instrumentType ?? db?.instrumentType ?? inferInstrumentType(symbol),
           brokerQty,
           dbQty,
           diffQty: dbQty - brokerQty,

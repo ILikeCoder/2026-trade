@@ -1,10 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import type { TradeCashEvent } from './entities/trade-cash-event.entity';
 import type { TradeOrder } from './entities/trade-order.entity';
-import {
-  buildHindsightReview,
-  buildRoundTripCampaigns,
-} from './hindsight-review';
+import { buildHindsightReview, buildRoundTripCampaigns } from './hindsight-review';
 import { aggregateByUnderlying, computeContractSummaries } from './pnl-engine';
 import {
   buildTigerOccOptionSymbol,
@@ -84,18 +81,9 @@ describe('hindsight-review & multi-broker helpers', () => {
         amount: 600,
       }),
     ];
-    const contracts = computeContractSummaries(
-      orders,
-      events,
-      new Map([['BYND.US', 10]]),
-    );
+    const contracts = computeContractSummaries(orders, events, new Map([['BYND.US', 10]]));
     const [summary] = aggregateByUnderlying(contracts, events);
-    const campaigns = buildRoundTripCampaigns(
-      summary,
-      contracts,
-      orders,
-      events,
-    );
+    const campaigns = buildRoundTripCampaigns(summary, contracts, orders, events);
     expect(campaigns).toHaveLength(3);
     expect(campaigns).toEqual(
       expect.arrayContaining([
@@ -137,12 +125,7 @@ describe('hindsight-review & multi-broker helpers', () => {
     const events = [makeCashEvent({ settledQuantity: -100, amount: 200 })];
     const contracts = computeContractSummaries(orders, events, new Map());
     const [summary] = aggregateByUnderlying(contracts, events);
-    const campaigns = buildRoundTripCampaigns(
-      summary,
-      contracts,
-      orders,
-      events,
-    );
+    const campaigns = buildRoundTripCampaigns(summary, contracts, orders, events);
     expect(campaigns).toHaveLength(2);
     expect(campaigns.find((c) => c.broker === 'LONGPORT')).toMatchObject({
       status: 'CLOSED',
@@ -215,10 +198,7 @@ describe('hindsight-review & multi-broker helpers', () => {
     expect(review.campaigns).toHaveLength(1);
     expect(review.campaigns[0]!.averagingDownCount).toBe(2);
     expect(review.findings.map((f) => f.id)).toEqual(
-      expect.arrayContaining([
-        'AVERAGING_DOWN_TRAP',
-        'PANIC_SOLD_BEFORE_RALLY',
-      ]),
+      expect.arrayContaining(['AVERAGING_DOWN_TRAP', 'PANIC_SOLD_BEFORE_RALLY']),
     );
     expect(review.whatIfScenarios.length).toBeGreaterThanOrEqual(1);
     expect(review.grade).toMatch(/C|D/);
@@ -293,17 +273,11 @@ describe('hindsight-review & multi-broker helpers', () => {
     expect(summary.dividendNet).toBe(75);
     expect(summary.stockPnl).toBe(4975);
     expect(summary.derivativePnl).toBeLessThan(-40000);
-    expect(review.findings.map((f) => f.id)).toContain(
-      'DERIVATIVE_WIPED_STOCK_GAIN',
-    );
-    const noDeriv = review.whatIfScenarios.find(
-      (w) => w.id === 'WHATIF_NO_DERIVATIVES',
-    );
+    expect(review.findings.map((f) => f.id)).toContain('DERIVATIVE_WIPED_STOCK_GAIN');
+    const noDeriv = review.whatIfScenarios.find((w) => w.id === 'WHATIF_NO_DERIVATIVES');
     expect(noDeriv).toBeDefined();
     expect(noDeriv!.simulatedPnl).toBe(4975);
-    expect(noDeriv!.simulatedPnl).toBe(
-      noDeriv!.actualPnl + noDeriv!.deltaAmount,
-    );
+    expect(noDeriv!.simulatedPnl).toBe(noDeriv!.actualPnl + noDeriv!.deltaAmount);
   });
 
   it('praises great escape when post-exit price crashes >30%', () => {
@@ -336,9 +310,7 @@ describe('hindsight-review & multi-broker helpers', () => {
     summary.postExitChangePct = -99.1;
 
     const review = buildHindsightReview(summary, contracts, orders, []);
-    expect(review.findings.map((f) => f.id)).toContain(
-      'GREAT_ESCAPE_BEFORE_CRASH',
-    );
+    expect(review.findings.map((f) => f.id)).toContain('GREAT_ESCAPE_BEFORE_CRASH');
     expect(review.score).toBeGreaterThanOrEqual(80);
   });
 

@@ -3,9 +3,7 @@ import * as path from 'path';
 
 // 读取最新导出的JSON数据
 const fixturesDir = './test/fixtures';
-const files = fs
-  .readdirSync(fixturesDir)
-  .filter((f) => f.startsWith('orders-all-'));
+const files = fs.readdirSync(fixturesDir).filter((f) => f.startsWith('orders-all-'));
 const latestFile = files.sort().reverse()[0];
 const dataPath = path.join(fixturesDir, latestFile);
 const rawOrders = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
@@ -18,9 +16,9 @@ console.log('\n订单详情:');
 
 crwgOrders.forEach((o: any, i: number) => {
   console.log(
-    `${i + 1}. ${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(
-      6,
-    )} | instrumentType: ${o.instrumentType || 'undefined'}`,
+    `${i + 1}. ${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(6)} | instrumentType: ${
+      o.instrumentType || 'undefined'
+    }`,
   );
 });
 

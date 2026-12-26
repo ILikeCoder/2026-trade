@@ -30,12 +30,7 @@ import { BrokerConfigModule } from './broker-config/broker-config.module';
       logging: ['query', 'error'], // 或 true
     }),
 
-    TypeOrmModule.forFeature([
-      TradeOrder,
-      TradeOrderFee,
-      TradeCashEvent,
-      TradeFundingRecord,
-    ]),
+    TypeOrmModule.forFeature([TradeOrder, TradeOrderFee, TradeCashEvent, TradeFundingRecord]),
     TradeOrderModule,
     SyncModule,
     AuthModule,

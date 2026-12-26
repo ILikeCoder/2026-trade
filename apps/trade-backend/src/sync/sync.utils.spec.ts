@@ -57,37 +57,27 @@ describe('sync.utils', () => {
 
       expect(windows.length).toBe(4);
       expect(windows[0].startAt.toISOString()).toBe(start.toISOString());
-      expect(windows[windows.length - 1].endAt.toISOString()).toBe(
-        end.toISOString(),
-      );
+      expect(windows[windows.length - 1].endAt.toISOString()).toBe(end.toISOString());
       for (let i = 1; i < windows.length; i++) {
-        expect(windows[i].startAt.getTime()).toBe(
-          windows[i - 1].endAt.getTime(),
-        );
+        expect(windows[i].startAt.getTime()).toBe(windows[i - 1].endAt.getTime());
       }
     });
   });
 
   describe('mapFeeName & extractFeeTotal', () => {
     it('maps US option fees and SEC fee accurately', () => {
-      expect(
-        mapFeeName('US', 'SecuritiesAndExchangeCommissionSECFee'),
-      ).toBe('证监会费');
+      expect(mapFeeName('US', 'SecuritiesAndExchangeCommissionSECFee')).toBe('证监会费');
       expect(mapFeeName('US', 'OptionsCommission')).toBe('期权佣金');
       expect(mapFeeName('US', 'OptionsExchangeFee')).toBe('期权交易所费');
       expect(mapFeeName('HK', 'FRCTransactionLevy')).toBe('会财局交易征费');
-      expect(mapFeeName('US', 'NewFutureFee', 'Broker Custom Fee')).toBe(
-        'Broker Custom Fee',
-      );
+      expect(mapFeeName('US', 'NewFutureFee', 'Broker Custom Fee')).toBe('Broker Custom Fee');
     });
 
     it('extracts totalAmount or falls back to summing fee items', () => {
       expect(extractFeeTotal({ totalAmount: '15.19' })).toBe(15.19);
       expect(
         extractFeeTotal({
-          items: [
-            { fees: [{ amount: '1.00' }, { amount: '0.34' }] },
-          ],
+          items: [{ fees: [{ amount: '1.00' }, { amount: '0.34' }] }],
         }),
       ).toBe(1.34);
     });

@@ -7,12 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type SupportedConfigBroker =
-  | 'LONGPORT'
-  | 'TIGER'
-  | 'HSTONG'
-  | 'IBKR'
-  | 'USMART';
+export type SupportedConfigBroker = 'LONGPORT' | 'TIGER' | 'HSTONG' | 'IBKR' | 'USMART';
 
 export type BrokerAuthMode = 'OPENAPI' | 'EXCEL_IMPORT' | 'FLEX_QUERY';
 

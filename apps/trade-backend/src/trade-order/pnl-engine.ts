@@ -167,9 +167,7 @@ function isInWindow(timeMs: number, startMs?: number, endMs?: number): boolean {
 }
 
 /** FIFO 与战役回放必须共用同一份券商、账户和合约维度。 */
-export function contractKey(
-  row: Pick<TradeOrder, 'broker' | 'accountType' | 'symbol'>,
-): string {
+export function contractKey(row: Pick<TradeOrder, 'broker' | 'accountType' | 'symbol'>): string {
   const account = row.accountType === 'SUB' ? 'SUB' : 'MAIN';
   return `${row.broker || 'LONGPORT'}::${account}::${normalizeSymbol(row.symbol)}`;
 }
@@ -259,11 +257,8 @@ export function computeContractSummaries(
       (firstEvent?.market as SyncMarket) ??
       inferMarketFromSymbol(symbol);
     const currency =
-      firstOrder?.currency ??
-      firstEvent?.currency ??
-      (market === 'HK' ? 'HKD' : 'USD');
-    const instrumentType =
-      firstOrder?.instrumentType ?? inferInstrumentType(symbol, stockName);
+      firstOrder?.currency ?? firstEvent?.currency ?? (market === 'HK' ? 'HKD' : 'USD');
+    const instrumentType = firstOrder?.instrumentType ?? inferInstrumentType(symbol, stockName);
     const underlyingSymbol =
       firstOrder?.underlyingSymbol ??
       firstEvent?.underlyingSymbol ??
@@ -283,10 +278,7 @@ export function computeContractSummaries(
       });
     }
     for (const ev of symEvents) {
-      if (
-        ev.eventType === 'CBBC_SETTLEMENT' ||
-        ev.eventType === 'SPLIT_RESIDUAL'
-      ) {
+      if (ev.eventType === 'CBBC_SETTLEMENT' || ev.eventType === 'SPLIT_RESIDUAL') {
         timeline.push({
           kind: 'CLOSE_CASH',
           timeMs: new Date(ev.eventTime).getTime(),
@@ -297,10 +289,7 @@ export function computeContractSummaries(
       }
     }
 
-    timeline.sort(
-      (a, b) =>
-        a.timeMs - b.timeMs || a.sortOrder - b.sortOrder || a.id - b.id,
-    );
+    timeline.sort((a, b) => a.timeMs - b.timeMs || a.sortOrder - b.sortOrder || a.id - b.id);
 
     const lots: Lot[] = [];
     let orderCount = 0;
@@ -350,13 +339,9 @@ export function computeContractSummaries(
           const matchedQty = Math.min(headAbsQty, remainAbsQty);
 
           const headMatchedCost =
-            matchedQty === headAbsQty
-              ? head.totalCost
-              : (head.totalCost * matchedQty) / headAbsQty;
+            matchedQty === headAbsQty ? head.totalCost : (head.totalCost * matchedQty) / headAbsQty;
           const closeMatchedAmount =
-            matchedQty === remainAbsQty
-              ? remainAmount
-              : (remainAmount * matchedQty) / remainAbsQty;
+            matchedQty === remainAbsQty ? remainAmount : (remainAmount * matchedQty) / remainAbsQty;
 
           const pnlDelta =
             head.qty > 0
@@ -385,8 +370,7 @@ export function computeContractSummaries(
         const ev = item.event;
         const rawProceeds = Number(ev.amount);
         const isSplitResidual = ev.eventType === 'SPLIT_RESIDUAL';
-        const effectiveProceeds =
-          isSplitResidual && !includeSplitResidual ? 0 : rawProceeds;
+        const effectiveProceeds = isSplitResidual && !includeSplitResidual ? 0 : rawProceeds;
 
         if (inWin) {
           if (isSplitResidual) {
@@ -435,9 +419,7 @@ export function computeContractSummaries(
                 : (remainProceeds * matchedQty) / remainCloseQty;
 
             const pnlDelta =
-              head.qty > 0
-                ? matchedProceeds - headMatchedCost
-                : headMatchedCost - matchedProceeds;
+              head.qty > 0 ? matchedProceeds - headMatchedCost : headMatchedCost - matchedProceeds;
 
             if (inWin) {
               realizedPnl += pnlDelta;
@@ -499,10 +481,7 @@ export function computeContractSummaries(
     const holdingCost = roundHalfUp(holdingCostRaw, 2);
     const avgHoldingPrice =
       holdingQty !== 0
-        ? roundHalfUp(
-            holdingCostRaw / (Math.abs(holdingQty) * contractMultiplier),
-            4,
-          )
+        ? roundHalfUp(holdingCostRaw / (Math.abs(holdingQty) * contractMultiplier), 4)
         : 0;
 
     let currentPrice = 0;
@@ -514,14 +493,9 @@ export function computeContractSummaries(
       const q = quotes.get(symbol);
       if (q !== undefined && Number.isFinite(q)) {
         currentPrice = q;
-        marketValue = roundHalfUp(
-          Math.abs(holdingQty) * currentPrice * contractMultiplier,
-          2,
-        );
+        marketValue = roundHalfUp(Math.abs(holdingQty) * currentPrice * contractMultiplier, 2);
         unrealizedPnl = roundHalfUp(
-          holdingQty > 0
-            ? marketValue - holdingCostRaw
-            : holdingCostRaw - marketValue,
+          holdingQty > 0 ? marketValue - holdingCostRaw : holdingCostRaw - marketValue,
           2,
         );
       } else {
@@ -581,10 +555,7 @@ export function computeContractSummaries(
       realizedPnl: realizedPnlR,
       unrealizedPnl,
       totalPnl: totalPnlR,
-      lastTradeTime:
-        lastTradeTimeMs !== null
-          ? new Date(lastTradeTimeMs).toISOString()
-          : null,
+      lastTradeTime: lastTradeTimeMs !== null ? new Date(lastTradeTimeMs).toISOString() : null,
     });
   }
 
@@ -635,14 +606,8 @@ export function aggregateByUnderlying(
       UNDERLYING_FALLBACK_NAMES[underlyingSymbol] ??
       underlyingSymbol.replace(/\.(US|HK)$/i, '');
 
-    const stockOrderCount = stockContracts.reduce(
-      (s, c) => s + c.orderCount,
-      0,
-    );
-    const derivativeOrderCount = derivativeContracts.reduce(
-      (s, c) => s + c.orderCount,
-      0,
-    );
+    const stockOrderCount = stockContracts.reduce((s, c) => s + c.orderCount, 0);
+    const derivativeOrderCount = derivativeContracts.reduce((s, c) => s + c.orderCount, 0);
 
     const buyAmount = roundHalfUp(
       list.reduce((s, c) => s + c.buyAmount, 0),
@@ -706,9 +671,7 @@ export function aggregateByUnderlying(
       .map((c) => (c.lastTradeTime ? new Date(c.lastTradeTime).getTime() : 0))
       .filter((t) => t > 0);
     const lastTradeTime =
-      lastTimes.length > 0
-        ? new Date(Math.max(...lastTimes)).toISOString()
-        : null;
+      lastTimes.length > 0 ? new Date(Math.max(...lastTimes)).toISOString() : null;
 
     const derivativeType =
       derivativeContracts.length > 0
@@ -748,10 +711,8 @@ export function aggregateByUnderlying(
       shortInterest,
       holdingQty,
       holdingCost,
-      avgHoldingPrice:
-        holdingQty !== 0 ? roundHalfUp(holdingCost / Math.abs(holdingQty), 4) : 0,
-      currentPrice:
-        stockContracts.find((c) => c.currentPrice > 0)?.currentPrice ?? 0,
+      avgHoldingPrice: holdingQty !== 0 ? roundHalfUp(holdingCost / Math.abs(holdingQty), 4) : 0,
+      currentPrice: stockContracts.find((c) => c.currentPrice > 0)?.currentPrice ?? 0,
       marketValue: roundHalfUp(
         stockContracts.reduce((s, c) => s + c.marketValue, 0),
         2,
@@ -759,9 +720,7 @@ export function aggregateByUnderlying(
       lastExitPrice: null,
       lastExitTime: null,
       postExitChangePct: null,
-      derivativeOpenCount: derivativeContracts.filter(
-        (c) => c.holdingQty !== 0,
-      ).length,
+      derivativeOpenCount: derivativeContracts.filter((c) => c.holdingQty !== 0).length,
       realizedPnl,
       unrealizedPnl,
       totalPnl,
@@ -792,8 +751,7 @@ export function buildMarketOverview(
     stockOrderCount: list.reduce((s, u) => s + u.stockOrderCount, 0),
     derivativeOrderCount: list.reduce((s, u) => s + u.derivativeOrderCount, 0),
     openHoldingCount: list.reduce(
-      (s, u) =>
-        s + (u.holdingQty !== 0 ? 1 : 0) + u.derivativeOpenCount,
+      (s, u) => s + (u.holdingQty !== 0 ? 1 : 0) + u.derivativeOpenCount,
       0,
     ),
     buyAmount: roundHalfUp(

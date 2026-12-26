@@ -17,10 +17,7 @@ import {
   type FundingRecordType,
 } from '../trade-order/entities/trade-funding-record.entity';
 import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
-import {
-  TradeOrder,
-  type InstrumentType,
-} from '../trade-order/entities/trade-order.entity';
+import { TradeOrder, type InstrumentType } from '../trade-order/entities/trade-order.entity';
 import { normalizeMoney } from '../utils/money';
 import {
   buildTimeWindows,
@@ -78,10 +75,7 @@ export function patchTigerLargeIntegers(text: string): string {
   );
 }
 
-export function signTigerParams(
-  params: Record<string, string>,
-  privateKeyStr: string,
-): string {
+export function signTigerParams(params: Record<string, string>, privateKeyStr: string): string {
   const keys = Object.keys(params).sort();
   const content = keys.map((k) => `${k}=${params[k]}`).join('&');
 
@@ -114,11 +108,15 @@ export function buildTigerOccOptionSymbol(params: {
   const base = params.underlying.replace(/\.(US|HK)$/i, '').toUpperCase();
   const rawExp = String(params.expiry ?? '').replace(/-/g, '');
   const yymmdd = rawExp.length === 8 ? rawExp.slice(2) : rawExp;
-  const cp = String(params.right ?? 'C').toUpperCase().startsWith('P')
+  const cp = String(params.right ?? 'C')
+    .toUpperCase()
+    .startsWith('P')
     ? 'P'
     : 'C';
   const strikeNum = Math.round(Number(params.strike ?? 0) * 1000);
-  const strikePadded = String(strikeNum).padStart(8, '0').replace(/^0+(?=\d{6})/, '');
+  const strikePadded = String(strikeNum)
+    .padStart(8, '0')
+    .replace(/^0+(?=\d{6})/, '');
   const suffix = (params.market ?? 'US') === 'HK' ? 'HK' : 'US';
   return `${base}${yymmdd}${cp}${strikePadded}.${suffix}`;
 }
@@ -235,9 +233,7 @@ export class TigerSyncService {
       return null;
     }
 
-    const isSandbox =
-      (process.env.TIGER_ENV || fileProps.env || '').toUpperCase() ===
-      'SANDBOX';
+    const isSandbox = (process.env.TIGER_ENV || fileProps.env || '').toUpperCase() === 'SANDBOX';
     const serverUrl =
       process.env.TIGER_SERVER_URL?.trim() ||
       process.env.TIGEROPEN_SERVER_URL?.trim() ||
@@ -301,7 +297,9 @@ export class TigerSyncService {
 
   private formatTimestamp(d = new Date()): string {
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+      d.getHours(),
+    )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
   private async callTigerApi<T = any>(
@@ -343,9 +341,7 @@ export class TigerSyncService {
     const rawText = await resp.text();
     const parsed = JSON.parse(patchTigerLargeIntegers(rawText));
     if (parsed.code !== 0) {
-      throw new Error(
-        `Tiger OpenAPI error [${parsed.code}]: ${parsed.message || 'unknown error'}`,
-      );
+      throw new Error(`Tiger OpenAPI error [${parsed.code}]: ${parsed.message || 'unknown error'}`);
     }
 
     let data = parsed.data;
@@ -376,10 +372,10 @@ export class TigerSyncService {
     const rawMarket = String(raw.market ?? '').toUpperCase();
     const secType = String(raw.secType ?? raw.sec_type ?? 'STK').toUpperCase();
     const market: SyncMarket =
-      rawMarket === 'HK' || String(raw.currency ?? '').toUpperCase() === 'HKD'
-        ? 'HK'
-        : 'US';
-    const rawSym = String(raw.symbol ?? '').trim().toUpperCase();
+      rawMarket === 'HK' || String(raw.currency ?? '').toUpperCase() === 'HKD' ? 'HK' : 'US';
+    const rawSym = String(raw.symbol ?? '')
+      .trim()
+      .toUpperCase();
 
     if (secType === 'OPT') {
       const optSym =
@@ -455,13 +451,10 @@ export class TigerSyncService {
       );
     }
 
-    const startAt = params.startAt
-      ? new Date(params.startAt)
-      : DEFAULT_HISTORY_START;
+    const startAt = params.startAt ? new Date(params.startAt) : DEFAULT_HISTORY_START;
     const endAt = params.endAt ? new Date(params.endAt) : new Date();
     const marketParam = params.market ?? 'ALL';
-    const marketsToSync: SyncMarket[] =
-      marketParam === 'ALL' ? ['US', 'HK'] : [marketParam];
+    const marketsToSync: SyncMarket[] = marketParam === 'ALL' ? ['US', 'HK'] : [marketParam];
 
     // Fetch live positions first so renamed tickers (e.g. AIHS.US -> VAI.US)
     // and IPO allotments (e.g. 6831.HK) can be normalized & reconciled automatically.
@@ -469,9 +462,7 @@ export class TigerSyncService {
     const renameByName = new Map<string, string>();
     try {
       const posData = await this.callTigerApi<any>(cfg, 'positions', {});
-      const posItems: any[] = Array.isArray(posData)
-        ? posData
-        : (posData?.items ?? []);
+      const posItems: any[] = Array.isArray(posData) ? posData : posData?.items ?? [];
       for (const p of posItems) {
         const scale = Number(p.positionScale ?? 0);
         const qty =
@@ -483,10 +474,7 @@ export class TigerSyncService {
           livePositionQtyMap.set(meta.symbol, qty);
         }
         if (meta.instrumentType === 'STOCK' && p.name) {
-          renameByName.set(
-            `${meta.market}::${String(p.name).trim().toLowerCase()}`,
-            meta.symbol,
-          );
+          renameByName.set(`${meta.market}::${String(p.name).trim().toLowerCase()}`, meta.symbol);
         }
       }
     } catch (err) {
@@ -514,10 +502,7 @@ export class TigerSyncService {
 
     for (const mkt of marketsToSync) {
       const rawOrdersMap = new Map<string, any>();
-      const fillsByOrderId = new Map<
-        string,
-        Array<{ price: number; quantity: number }>
-      >();
+      const fillsByOrderId = new Map<string, Array<{ price: number; quantity: number }>>();
 
       for (const win of windows) {
         let pageToken: string | undefined;
@@ -530,7 +515,7 @@ export class TigerSyncService {
             show_charges: true,
             ...(pageToken ? { page_token: pageToken } : {}),
           });
-          const items: any[] = Array.isArray(data) ? data : (data?.items ?? []);
+          const items: any[] = Array.isArray(data) ? data : data?.items ?? [];
           for (const item of items) {
             const rawId = String(item.id ?? item.orderId ?? item.order_id ?? '');
             if (!rawId) continue;
@@ -541,28 +526,19 @@ export class TigerSyncService {
 
         // Best-effort execution fills for multi-fill precision
         try {
-          const fmtYmd = (d: Date) =>
-            d.toISOString().slice(0, 10).replace(/-/g, '');
-          const txData = await this.callTigerApi<any>(
-            cfg,
-            'order_transactions',
-            {
-              since_date: fmtYmd(win.startAt),
-              to_date: fmtYmd(win.endAt),
-              limit: 300,
-            },
-          );
-          const txItems: any[] = Array.isArray(txData)
-            ? txData
-            : (txData?.items ?? []);
+          const fmtYmd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
+          const txData = await this.callTigerApi<any>(cfg, 'order_transactions', {
+            since_date: fmtYmd(win.startAt),
+            to_date: fmtYmd(win.endAt),
+            limit: 300,
+          });
+          const txItems: any[] = Array.isArray(txData) ? txData : txData?.items ?? [];
           for (const tx of txItems) {
             const oid = String(tx.orderId ?? tx.order_id ?? '');
             if (!oid) continue;
             const list = fillsByOrderId.get(oid) ?? [];
             const scale = Number(tx.filledQuantityScale ?? 0);
-            const qty =
-              Number(tx.filledQuantity ?? tx.quantity ?? 0) /
-              10 ** Math.max(0, scale);
+            const qty = Number(tx.filledQuantity ?? tx.quantity ?? 0) / 10 ** Math.max(0, scale);
             const price = Number(tx.filledPrice ?? tx.price ?? 0);
             if (qty > 0 && price >= 0) {
               list.push({ price, quantity: qty });
@@ -574,9 +550,7 @@ export class TigerSyncService {
         }
       }
 
-      const dbOrderIds = Array.from(rawOrdersMap.keys()).map(
-        (id) => `TIGER:${id}`,
-      );
+      const dbOrderIds = Array.from(rawOrdersMap.keys()).map((id) => `TIGER:${id}`);
       const existingRows =
         dbOrderIds.length > 0
           ? await this.tradeOrderRepo.find({
@@ -610,12 +584,9 @@ export class TigerSyncService {
 
       for (const [rawId, raw] of rawOrdersMap.entries()) {
         try {
-          const scale = Number(
-            raw.filledQuantityScale ?? raw.totalQuantityScale ?? 0,
-          );
+          const scale = Number(raw.filledQuantityScale ?? raw.totalQuantityScale ?? 0);
           const executedQty =
-            Number(raw.filledQuantity ?? raw.filled_quantity ?? 0) /
-            10 ** Math.max(0, scale);
+            Number(raw.filledQuantity ?? raw.filled_quantity ?? 0) / 10 ** Math.max(0, scale);
           if (executedQty <= 0) {
             ignoredZeroQty++;
             continue;
@@ -637,17 +608,16 @@ export class TigerSyncService {
           } else if (fills.length > 0 && Math.abs(fillQtySum - executedQty) < 1e-6) {
             amount = computeExactExecutionAmount(fills, meta.contractMultiplier);
           } else {
-            amount = computeOrderAmount(
-              price,
-              executedQty,
-              meta.contractMultiplier,
-            );
+            amount = computeOrderAmount(price, executedQty, meta.contractMultiplier);
           }
 
           const commission = Number(raw.commission ?? 0);
           const gst = Number(raw.gst ?? 0);
-          const charges: Array<{ type?: string; name?: string; amount?: number }> =
-            Array.isArray(raw.charges) ? raw.charges : [];
+          const charges: Array<{ type?: string; name?: string; amount?: number }> = Array.isArray(
+            raw.charges,
+          )
+            ? raw.charges
+            : [];
           const feeTotal =
             charges.length > 0
               ? roundHalfUp(
@@ -656,15 +626,12 @@ export class TigerSyncService {
                 )
               : roundHalfUp(Math.abs(commission) + Math.abs(gst), 2);
 
-          const rawTime =
-            raw.latestTime ?? raw.updateTime ?? raw.openTime ?? Date.now();
+          const rawTime = raw.latestTime ?? raw.updateTime ?? raw.openTime ?? Date.now();
           const tradeTime = new Date(Number(rawTime));
           const dbOrderId = `TIGER:${rawId}`;
           const currency =
-            String(raw.currency ?? '').toUpperCase() ||
-            (meta.market === 'HK' ? 'HKD' : 'USD');
-          const stockName =
-            cnMap.get(meta.symbol) || String(raw.name || meta.symbol);
+            String(raw.currency ?? '').toUpperCase() || (meta.market === 'HK' ? 'HKD' : 'USD');
+          const stockName = cnMap.get(meta.symbol) || String(raw.name || meta.symbol);
 
           await this.tradeOrderRepo.upsert(
             {
@@ -777,12 +744,7 @@ export class TigerSyncService {
     }
 
     // Best-effort cash flow, IPO allotment & deposit/withdrawal sync
-    const cashRes = await this.syncTigerCashAndFunding(
-      cfg,
-      startAt,
-      endAt,
-      livePositionQtyMap,
-    );
+    const cashRes = await this.syncTigerCashAndFunding(cfg, startAt, endAt, livePositionQtyMap);
     totalCashEvents += cashRes.cashEventsSynced;
     totalFunding += cashRes.fundingSynced;
 
@@ -812,7 +774,7 @@ export class TigerSyncService {
       end_date: endStr,
       limit: 100,
     });
-    const items: any[] = Array.isArray(res) ? res : (res?.items ?? []);
+    const items: any[] = Array.isArray(res) ? res : res?.items ?? [];
     const itemCount = Number(res?.itemCount ?? items.length);
 
     if (itemCount > 100 && depth < 3) {
@@ -840,17 +802,11 @@ export class TigerSyncService {
     return items;
   }
 
-  private extractTigerFundSymbol(
-    item: any,
-    market: SyncMarket,
-  ): string {
+  private extractTigerFundSymbol(item: any, market: SyncMarket): string {
     const explicit = String(item.symbol ?? '').trim();
     if (explicit) {
       const raw = explicit.includes('.') ? explicit : `${explicit}.${market}`;
-      return (
-        TigerSyncService.KNOWN_TICKER_RENAMES[normalizeSymbol(raw)] ??
-        normalizeSymbol(raw)
-      );
+      return TigerSyncService.KNOWN_TICKER_RENAMES[normalizeSymbol(raw)] ?? normalizeSymbol(raw);
     }
     const desc = String(item.desc ?? item.description ?? '').trim();
     // Matches "TSLL-DIVIDEND", "01810-DIVIDEND", "NVDA DIVIDEND"
@@ -861,12 +817,9 @@ export class TigerSyncService {
         market === 'HK' && /^\d+$/.test(token)
           ? `${Number(token)}.HK`
           : token.includes('.')
-            ? token
-            : `${token}.${market}`;
-      return (
-        TigerSyncService.KNOWN_TICKER_RENAMES[normalizeSymbol(raw)] ??
-        normalizeSymbol(raw)
-      );
+          ? token
+          : `${token}.${market}`;
+      return TigerSyncService.KNOWN_TICKER_RENAMES[normalizeSymbol(raw)] ?? normalizeSymbol(raw);
     }
     return 'ACCOUNT';
   }
@@ -887,9 +840,7 @@ export class TigerSyncService {
         end_date: endAt.getTime(),
         limit: 200,
       });
-      const list: any[] = Array.isArray(rawTransfers)
-        ? rawTransfers
-        : (rawTransfers?.items ?? []);
+      const list: any[] = Array.isArray(rawTransfers) ? rawTransfers : rawTransfers?.items ?? [];
       for (const item of list) {
         const amt = roundHalfUp(Number(item.amount ?? 0), 2);
         if (!Number.isFinite(amt) || amt === 0) continue;
@@ -897,14 +848,9 @@ export class TigerSyncService {
           .trim()
           .toUpperCase();
         const isWithdrawal =
-          amt < 0 ||
-          dirStr === '3' ||
-          dirStr.includes('WITHDRAW') ||
-          dirStr.includes('OUT');
+          amt < 0 || dirStr === '3' || dirStr.includes('WITHDRAW') || dirStr.includes('OUT');
         const signed = isWithdrawal ? -Math.abs(amt) : Math.abs(amt);
-        const recordType: FundingRecordType = isWithdrawal
-          ? 'WITHDRAWAL'
-          : 'DEPOSIT';
+        const recordType: FundingRecordType = isWithdrawal ? 'WITHDRAWAL' : 'DEPOSIT';
         const cur = String(item.currency ?? 'USD').toUpperCase();
         const eventTime = new Date(
           item.updatedAt ?? item.createdAt ?? item.timestamp ?? Date.now(),
@@ -912,9 +858,7 @@ export class TigerSyncService {
         // 旧版对 type=3 用原始金额生成键，重同步时应修正原记录而非另插一笔。
         const keyAmount = dirStr === '3' ? amt : signed;
         const hash = createHash('sha256')
-          .update(
-            `TIGER|FUND|${item.id ?? ''}|${eventTime.toISOString()}|${keyAmount}|${cur}`,
-          )
+          .update(`TIGER|FUND|${item.id ?? ''}|${eventTime.toISOString()}|${keyAmount}|${cur}`)
           .digest('hex')
           .slice(0, 32);
 
@@ -923,8 +867,7 @@ export class TigerSyncService {
             broker: 'TIGER',
             eventKey: `TIGER|${hash}`,
             recordType,
-            flowName:
-              TIGER_TRANSFER_NAMES.get(dirStr) ?? String(item.type || recordType),
+            flowName: TIGER_TRANSFER_NAMES.get(dirStr) ?? String(item.type || recordType),
             amount: signed,
             absAmount: Math.abs(signed),
             currency: cur,
@@ -976,7 +919,9 @@ export class TigerSyncService {
           }
         } catch (winErr) {
           this.logger.warn(
-            `Tiger fund_details window ${win.startAt.toISOString().slice(0, 10)}..${win.endAt.toISOString().slice(0, 10)} skipped: ${winErr instanceof Error ? winErr.message : String(winErr)}`,
+            `Tiger fund_details window ${win.startAt.toISOString().slice(0, 10)}..${win.endAt
+              .toISOString()
+              .slice(0, 10)} skipped: ${winErr instanceof Error ? winErr.message : String(winErr)}`,
           );
         }
       }
@@ -1021,15 +966,9 @@ export class TigerSyncService {
 
         let eventType: CashEventType | null = null;
         let flowName = typeStr || desc;
-        if (
-          typeStr === '分红税' ||
-          /withholding|红利税|预扣税|股息税/i.test(combined)
-        ) {
+        if (typeStr === '分红税' || /withholding|红利税|预扣税|股息税/i.test(combined)) {
           eventType = 'DIVIDEND_FEE';
-        } else if (
-          typeStr === '分红' ||
-          /dividend|股息|分红|派息/i.test(combined)
-        ) {
+        } else if (typeStr === '分红' || /dividend|股息|分红|派息/i.test(combined)) {
           eventType = amt >= 0 ? 'DIVIDEND' : 'DIVIDEND_FEE';
         } else if (/short.*interest|融券息|借券息|融券利息/i.test(combined)) {
           eventType = 'SHORT_INTEREST';
@@ -1038,10 +977,7 @@ export class TigerSyncService {
           (/interest|融资息|欠款利息/i.test(combined) && amt < 0)
         ) {
           eventType = 'DEBIT_INTEREST';
-        } else if (
-          typeStr === 'IPO-中签手续费' ||
-          /IPO[- ]?手续费/i.test(combined)
-        ) {
+        } else if (typeStr === 'IPO-中签手续费' || /IPO[- ]?手续费/i.test(combined)) {
           eventType = 'IPO_HANDLING_FEE';
         } else if (
           (typeStr === '活动补贴' || /活动补贴|返佣|返现|现金券/i.test(combined)) &&
@@ -1050,10 +986,7 @@ export class TigerSyncService {
           eventType = 'PROMO_REWARD';
         } else if (/换汇/.test(typeStr)) {
           eventType = 'FX_CONVERSION';
-          flowName =
-            amt < 0
-              ? 'Currency Conversion (Debit)'
-              : 'Currency Conversion (Credit)';
+          flowName = amt < 0 ? 'Currency Conversion (Debit)' : 'Currency Conversion (Credit)';
         }
         if (!eventType) continue;
 
@@ -1064,17 +997,15 @@ export class TigerSyncService {
           eventType === 'PROMO_REWARD' ||
           eventType === 'FX_CONVERSION';
 
-        const symbol = isAccountLevel
-          ? 'ACCOUNT'
-          : this.extractTigerFundSymbol(item, market);
+        const symbol = isAccountLevel ? 'ACCOUNT' : this.extractTigerFundSymbol(item, market);
         const underlyingSymbol =
-          symbol === 'ACCOUNT'
-            ? 'ACCOUNT'
-            : inferUnderlyingSymbol(symbol, desc || typeStr);
+          symbol === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(symbol, desc || typeStr);
 
         const hash = createHash('sha256')
           .update(
-            `TIGER|CASH|${item.id ?? ''}|${eventTime.toISOString()}|${eventType}|${symbol}|${amt}|${cur}`,
+            `TIGER|CASH|${
+              item.id ?? ''
+            }|${eventTime.toISOString()}|${eventType}|${symbol}|${amt}|${cur}`,
           )
           .digest('hex')
           .slice(0, 32);
@@ -1149,11 +1080,7 @@ export class TigerSyncService {
           if (!matched) continue;
 
           const pairedFee = ipoTradeFees
-            .filter(
-              (f) =>
-                f.currency === ipo.currency &&
-                f.businessDate === ipo.businessDate,
-            )
+            .filter((f) => f.currency === ipo.currency && f.businessDate === ipo.businessDate)
             .reduce((s, f) => s + f.amount, 0);
           const feeTotal = roundHalfUp(pairedFee, 2);
           const unitPrice = normalizeMoney(ipo.amount / matched.deficitQty, 4);
@@ -1204,7 +1131,11 @@ export class TigerSyncService {
           }
           matched.deficitQty = 0;
           this.logger.log(
-            `Reconstructed Tiger IPO allotment order ${dbOrderId}: ${matched.symbol} BUY ${Math.round(ipo.amount / unitPrice)} @ ${unitPrice} (fee ${feeTotal} ${ipo.currency})`,
+            `Reconstructed Tiger IPO allotment order ${dbOrderId}: ${
+              matched.symbol
+            } BUY ${Math.round(ipo.amount / unitPrice)} @ ${unitPrice} (fee ${feeTotal} ${
+              ipo.currency
+            })`,
           );
         }
       }
@@ -1220,15 +1151,11 @@ export class TigerSyncService {
   async reconcilePositions() {
     const cfg = this.resolveConfig();
     if (!cfg) {
-      throw new BadRequestException(
-        '老虎证券 OpenAPI 尚未配置凭证，无法执行实时持仓对账',
-      );
+      throw new BadRequestException('老虎证券 OpenAPI 尚未配置凭证，无法执行实时持仓对账');
     }
 
     const posData = await this.callTigerApi<any>(cfg, 'positions', {});
-    const items: any[] = Array.isArray(posData)
-      ? posData
-      : (posData?.items ?? []);
+    const items: any[] = Array.isArray(posData) ? posData : posData?.items ?? [];
 
     const brokerMap = new Map<
       string,
@@ -1258,9 +1185,7 @@ export class TigerSyncService {
         instrumentType: meta.instrumentType,
         quantity: qty,
         costPrice: Number(p.averageCost ?? 0),
-        currency:
-          String(p.currency ?? '').toUpperCase() ||
-          (meta.market === 'HK' ? 'HKD' : 'USD'),
+        currency: String(p.currency ?? '').toUpperCase() || (meta.market === 'HK' ? 'HKD' : 'USD'),
       });
     }
 
@@ -1330,8 +1255,7 @@ export class TigerSyncService {
           symbol: sym,
           stockName: b?.stockName ?? d?.stockName ?? '',
           market: b?.market ?? d?.market ?? inferMarketFromSymbol(sym),
-          instrumentType:
-            b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
+          instrumentType: b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
           brokerQty: bQty,
           dbQty: dQty,
           diffQty: dQty - bQty,

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -21,10 +16,7 @@ import {
   type FundingRecordType,
 } from '../trade-order/entities/trade-funding-record.entity';
 import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
-import {
-  TradeOrder,
-  type InstrumentType,
-} from '../trade-order/entities/trade-order.entity';
+import { TradeOrder, type InstrumentType } from '../trade-order/entities/trade-order.entity';
 import { statementDirectory } from './import-directory';
 import { normalizeMoney } from '../utils/money';
 import {
@@ -41,10 +33,7 @@ const IBKR_FLEX_SEND_URL =
   'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest';
 const IBKR_USER_AGENT = 'Java/1.8.0_202';
 
-function parseXmlTagAttributes(
-  xml: string,
-  tagName: string,
-): Array<Record<string, string>> {
+function parseXmlTagAttributes(xml: string, tagName: string): Array<Record<string, string>> {
   const results: Array<Record<string, string>> = [];
   const tagRegex = new RegExp(`<${tagName}\\s+([^>]*?)\\s*/?>`, 'g');
   const attrRegex = /([A-Za-z0-9_:-]+)="([^"]*)"/g;
@@ -71,16 +60,12 @@ function parseIbkrDateTime(raw?: string): Date {
   const s = (raw ?? '').trim();
   if (!s) return new Date();
   // Formats: "20260526;221747", "20260526", "2026-05-26;22:17:47", "2026-05-26"
-  const mCompact = s.match(
-    /^(\d{4})(\d{2})(\d{2})(?:[;T ](\d{2})(\d{2})(\d{2}))?/,
-  );
+  const mCompact = s.match(/^(\d{4})(\d{2})(\d{2})(?:[;T ](\d{2})(\d{2})(\d{2}))?/);
   if (mCompact) {
     const [, y, mo, d, h = '12', mi = '00', se = '00'] = mCompact;
     return new Date(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`);
   }
-  const mIso = s.match(
-    /^(\d{4}-\d{2}-\d{2})(?:[;T ](\d{2}:\d{2}:\d{2}))?/,
-  );
+  const mIso = s.match(/^(\d{4}-\d{2}-\d{2})(?:[;T ](\d{2}:\d{2}:\d{2}))?/);
   if (mIso) {
     return new Date(`${mIso[1]}T${mIso[2] || '12:00:00'}Z`);
   }
@@ -159,17 +144,18 @@ export class IbkrSyncService {
       accountMasked: masked,
       mode: 'IBKR Flex Web Service',
       message: configured
-        ? `已配置盈透 Flex Web Service（账号 ${masked || '已配置'}，${creds.queryIds.length} 个查询 ID）`
+        ? `已配置盈透 Flex Web Service（账号 ${masked || '已配置'}，${
+            creds.queryIds.length
+          } 个查询 ID）`
         : '请在左侧「券商授权配置」填写盈透 Flex Token 与 Activity Flex Query ID',
       requiredEnv: ['IBKR_ACCOUNT_ID', 'IBKR_FLEX_TOKEN', 'IBKR_FLEX_QUERY_ID'],
     };
   }
 
-  private async fetchFlexStatementXml(
-    flexToken: string,
-    queryId: string,
-  ): Promise<string> {
-    const sendUrl = `${IBKR_FLEX_SEND_URL}?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
+  private async fetchFlexStatementXml(flexToken: string, queryId: string): Promise<string> {
+    const sendUrl = `${IBKR_FLEX_SEND_URL}?t=${encodeURIComponent(
+      flexToken,
+    )}&q=${encodeURIComponent(queryId)}&v=3`;
     const sendResp = await fetch(sendUrl, {
       headers: { 'User-Agent': IBKR_USER_AGENT },
       signal: AbortSignal.timeout(20_000),
@@ -187,12 +173,12 @@ export class IbkrSyncService {
       sendText.match(/<Url>([^<]+)<\/Url>/)?.[1] ||
       'https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement';
     if (!refCode) {
-      throw new BadRequestException(
-        `IBKR Flex Query ${queryId} 未返回 ReferenceCode`,
-      );
+      throw new BadRequestException(`IBKR Flex Query ${queryId} 未返回 ReferenceCode`);
     }
 
-    const getUrl = `${baseGetUrl}?q=${encodeURIComponent(refCode)}&t=${encodeURIComponent(flexToken)}&v=3`;
+    const getUrl = `${baseGetUrl}?q=${encodeURIComponent(refCode)}&t=${encodeURIComponent(
+      flexToken,
+    )}&v=3`;
     for (let attempt = 0; attempt < 6; attempt++) {
       if (attempt > 0) await sleep(2000 * attempt);
       const resp = await fetch(getUrl, {
@@ -212,9 +198,7 @@ export class IbkrSyncService {
         `IBKR Flex Query ${queryId} 下载失败：${errMatch?.[1] || `HTTP ${resp.status}`}`,
       );
     }
-    throw new BadRequestException(
-      `IBKR Flex Query ${queryId} 报表生成超时，请稍后重试`,
-    );
+    throw new BadRequestException(`IBKR Flex Query ${queryId} 报表生成超时，请稍后重试`);
   }
 
   private normalizeIbkrSymbol(attrs: Record<string, string>): {
@@ -240,9 +224,7 @@ export class IbkrSyncService {
           ? `${Number(undRaw)}.HK`
           : `${undRaw.replace(/\.(US|HK)$/i, '')}.${market}`,
       );
-      const compactSym = normalizeSymbol(
-        `${rawSym.replace(/\s+/g, '')}.${market}`,
-      );
+      const compactSym = normalizeSymbol(`${rawSym.replace(/\s+/g, '')}.${market}`);
       const mult = Number(attrs.multiplier) > 0 ? Number(attrs.multiplier) : 100;
       return {
         market,
@@ -272,11 +254,8 @@ export class IbkrSyncService {
     // 按账户和代码选择明细层级，不能用一只股票的汇总行排除其他股票的 LOT。
     const groups = new Map<string, Record<string, string>[]>();
     for (const row of parseXmlTagAttributes(xml, 'OpenPosition')) {
-      if (
-        !row.symbol?.trim() ||
-        !row.position?.trim() ||
-        !Number.isFinite(Number(row.position))
-      ) continue;
+      if (!row.symbol?.trim() || !row.position?.trim() || !Number.isFinite(Number(row.position)))
+        continue;
       const key = `${row.accountId ?? ''}::${this.normalizeIbkrSymbol(row).symbol}`;
       const group = groups.get(key) ?? [];
       group.push(row);
@@ -284,13 +263,11 @@ export class IbkrSyncService {
     }
 
     return Array.from(groups.values()).flatMap((rows) => {
-      const summary = rows.filter(
-        (p) => p.levelOfDetail?.trim().toUpperCase() === 'SUMMARY',
-      ).at(-1);
+      const summary = rows
+        .filter((p) => p.levelOfDetail?.trim().toUpperCase() === 'SUMMARY')
+        .at(-1);
       if (summary) return [summary];
-      const lots = rows.filter(
-        (p) => p.levelOfDetail?.trim().toUpperCase() === 'LOT',
-      );
+      const lots = rows.filter((p) => p.levelOfDetail?.trim().toUpperCase() === 'LOT');
       // 旧报表没有 levelOfDetail 时沿用最后一条持仓快照。
       return lots.length ? lots : rows.filter((p) => !p.levelOfDetail).slice(-1);
     });
@@ -308,15 +285,9 @@ export class IbkrSyncService {
     let fundingRecordsSynced = 0;
 
     // Filter out summary/order-level duplicates if both EXECUTION and ORDER exist
-    const hasExecutions = trades.some(
-      (t) => (t.levelOfDetail || '').toUpperCase() === 'EXECUTION',
-    );
+    const hasExecutions = trades.some((t) => (t.levelOfDetail || '').toUpperCase() === 'EXECUTION');
     const effectiveTrades = hasExecutions
-      ? trades.filter(
-          (t) =>
-            !t.levelOfDetail ||
-            t.levelOfDetail.toUpperCase() === 'EXECUTION',
-        )
+      ? trades.filter((t) => !t.levelOfDetail || t.levelOfDetail.toUpperCase() === 'EXECUTION')
       : trades;
 
     const stockAndOptTrades = effectiveTrades.filter(
@@ -355,22 +326,23 @@ export class IbkrSyncService {
 
       const meta = this.normalizeIbkrSymbol(t);
       const side: 'BUY' | 'SELL' =
-        (t.buySell || '').toUpperCase().startsWith('SELL') || qtyRaw < 0
-          ? 'SELL'
-          : 'BUY';
+        (t.buySell || '').toUpperCase().startsWith('SELL') || qtyRaw < 0 ? 'SELL' : 'BUY';
       const signedQty =
         side === 'SELL' ? -Math.abs(Math.round(qtyRaw)) : Math.abs(Math.round(qtyRaw));
       const price = normalizeMoney(Math.abs(Number(t.tradePrice ?? 0)), 4);
       const amount = roundHalfUp(
-        Math.abs(Number(t.tradeMoney ?? t.proceeds ?? price * Math.abs(signedQty) * meta.contractMultiplier)),
+        Math.abs(
+          Number(
+            t.tradeMoney ?? t.proceeds ?? price * Math.abs(signedQty) * meta.contractMultiplier,
+          ),
+        ),
         2,
       );
       const commission = Math.abs(Number(t.ibCommission ?? 0));
       const taxes = Math.abs(Number(t.taxes ?? 0));
       const feeTotal = roundHalfUp(commission + taxes, 2);
       const currency = (t.currency || (meta.market === 'HK' ? 'HKD' : 'USD')).toUpperCase();
-      const stockName =
-        cnMap.get(meta.symbol) || (t.description || meta.symbol).trim();
+      const stockName = cnMap.get(meta.symbol) || (t.description || meta.symbol).trim();
       const tradeTime = parseIbkrDateTime(t.dateTime || t.tradeDate);
       const dbOrderId = `IBKR:${rawId}`;
 
@@ -465,10 +437,7 @@ export class IbkrSyncService {
             symbol: 'ACCOUNT',
             underlyingSymbol: 'ACCOUNT',
             eventType: 'FX_CONVERSION',
-            flowName:
-              amt < 0
-                ? 'Currency Conversion (Debit)'
-                : 'Currency Conversion (Credit)',
+            flowName: amt < 0 ? 'Currency Conversion (Debit)' : 'Currency Conversion (Credit)',
             amount: amt,
             currency: cur,
             settledQuantity: null,
@@ -484,10 +453,7 @@ export class IbkrSyncService {
 
     // Process CashTransactions (Deposits/Withdrawals, Dividends, Withholding Tax, Interest)
     for (const ct of cashTxns) {
-      if (
-        ct.levelOfDetail &&
-        ct.levelOfDetail.toUpperCase() === 'SUMMARY'
-      ) {
+      if (ct.levelOfDetail && ct.levelOfDetail.toUpperCase() === 'SUMMARY') {
         continue;
       }
       const amt = roundHalfUp(Number(ct.amount ?? 0), 2);
@@ -500,8 +466,7 @@ export class IbkrSyncService {
       const rawId = ct.transactionID || ct.tradeID || '';
 
       if (/Deposits\/Withdrawals|Deposit|Withdrawal/i.test(typeStr)) {
-        const recordType: FundingRecordType =
-          amt >= 0 ? 'DEPOSIT' : 'WITHDRAWAL';
+        const recordType: FundingRecordType = amt >= 0 ? 'DEPOSIT' : 'WITHDRAWAL';
         const hash = createHash('sha256')
           .update(`IBKR|FUND|${rawId}|${eventTime.toISOString()}|${amt}|${cur}`)
           .digest('hex')
@@ -538,8 +503,7 @@ export class IbkrSyncService {
       }
       if (!eventType) continue;
 
-      const isAccountLevel =
-        eventType === 'DEBIT_INTEREST' || eventType === 'PROMO_REWARD';
+      const isAccountLevel = eventType === 'DEBIT_INTEREST' || eventType === 'PROMO_REWARD';
       const sym =
         !isAccountLevel && ct.symbol
           ? this.normalizeIbkrSymbol({
@@ -550,9 +514,7 @@ export class IbkrSyncService {
             }).symbol
           : 'ACCOUNT';
       const hash = createHash('sha256')
-        .update(
-          `IBKR|CASH|${rawId}|${eventTime.toISOString()}|${eventType}|${sym}|${amt}|${cur}`,
-        )
+        .update(`IBKR|CASH|${rawId}|${eventTime.toISOString()}|${eventType}|${sym}|${amt}|${cur}`)
         .digest('hex')
         .slice(0, 32);
 
@@ -563,8 +525,7 @@ export class IbkrSyncService {
           eventKey: `IBKR|${hash}`,
           market,
           symbol: sym,
-          underlyingSymbol:
-            sym === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(sym, desc),
+          underlyingSymbol: sym === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(sym, desc),
           eventType,
           flowName: typeStr,
           amount: amt,
@@ -774,8 +735,7 @@ export class IbkrSyncService {
           symbol: sym,
           stockName: b?.stockName ?? d?.stockName ?? '',
           market: b?.market ?? d?.market ?? inferMarketFromSymbol(sym),
-          instrumentType:
-            b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
+          instrumentType: b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
           brokerQty: bQty,
           dbQty: dQty,
           diffQty: dQty - bQty,

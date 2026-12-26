@@ -22,11 +22,9 @@ console.log(`总订单数: ${usOrders.length}`);
 console.log('\n📋 美股订单详情：');
 usOrders.forEach((o: any) => {
   console.log(
-    `${o.symbol.padEnd(10)} | ${o.side.padEnd(4)} | qty: ${String(
-      o.quantity,
-    ).padStart(5)} | price: ${String(o.price).padStart(8)} | time: ${
-      o.tradeTime.toISOString().split('T')[0]
-    }`,
+    `${o.symbol.padEnd(10)} | ${o.side.padEnd(4)} | qty: ${String(o.quantity).padStart(
+      5,
+    )} | price: ${String(o.price).padStart(8)} | time: ${o.tradeTime.toISOString().split('T')[0]}`,
   );
 });
 
@@ -43,11 +41,9 @@ console.log('\n持仓明细：');
 
 for (const [symbol, holding] of holdingMap.entries()) {
   console.log(
-    `${symbol.padEnd(10)} | qty: ${String(holding.qty).padStart(
-      6,
-    )} | cost: ${String(holding.cost.toFixed(2)).padStart(
-      10,
-    )} | avgPrice: ${holding.avgPrice.toFixed(2)}`,
+    `${symbol.padEnd(10)} | qty: ${String(holding.qty).padStart(6)} | cost: ${String(
+      holding.cost.toFixed(2),
+    ).padStart(10)} | avgPrice: ${holding.avgPrice.toFixed(2)}`,
   );
 }
 

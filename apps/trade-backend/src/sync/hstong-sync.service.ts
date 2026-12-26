@@ -39,19 +39,10 @@ const execFileAsync = promisify(execFile);
 @Injectable()
 export class HstongSyncService {
   private readonly logger = new Logger(HstongSyncService.name);
-  private readonly bridgeScriptPath = join(
-    process.cwd(),
-    'scripts',
-    'hstong_bridge.py',
-  );
-  private readonly excelScriptPath = join(
-    process.cwd(),
-    'scripts',
-    'import_hstong_excel.py',
-  );
+  private readonly bridgeScriptPath = join(process.cwd(), 'scripts', 'hstong_bridge.py');
+  private readonly excelScriptPath = join(process.cwd(), 'scripts', 'import_hstong_excel.py');
   private readonly defaultExcelDir =
-    process.env.HSTONG_EXCEL_DIR?.trim() ||
-    join(process.cwd(), 'data', 'hstong-statements');
+    process.env.HSTONG_EXCEL_DIR?.trim() || join(process.cwd(), 'data', 'hstong-statements');
 
   constructor(
     @InjectRepository(TradeOrder)
@@ -73,9 +64,7 @@ export class HstongSyncService {
   ) {}
 
   private getEffectiveExcelDir(): string {
-    const fromVault =
-      this.brokerConfigService?.getResolvedCredentials('HSTONG').values
-        .excelDir;
+    const fromVault = this.brokerConfigService?.getResolvedCredentials('HSTONG').values.excelDir;
     return fromVault?.trim() || this.defaultExcelDir;
   }
 
@@ -90,22 +79,18 @@ export class HstongSyncService {
         command === 'status'
           ? `${base}/status`
           : command === 'positions'
-            ? `${base}/positions`
-            : `${base}/sync?${args.join('&')}`;
+          ? `${base}/positions`
+          : `${base}/sync?${args.join('&')}`;
       const resp = await fetch(url, { signal: AbortSignal.timeout(30_000) });
       return resp.json();
     }
 
     const pythonBin = process.env.HSTONG_PYTHON_BIN?.trim() || 'python3';
-    const { stdout } = await execFileAsync(
-      pythonBin,
-      [this.bridgeScriptPath, command, ...args],
-      {
-        env: process.env,
-        timeout: 60_000,
-        maxBuffer: 20 * 1024 * 1024,
-      },
-    );
+    const { stdout } = await execFileAsync(pythonBin, [this.bridgeScriptPath, command, ...args], {
+      env: process.env,
+      timeout: 60_000,
+      maxBuffer: 20 * 1024 * 1024,
+    });
     return JSON.parse(stdout.trim());
   }
 
@@ -116,9 +101,7 @@ export class HstongSyncService {
 
     try {
       const st = await this.invokeBridge('status');
-      const liveConnected = Boolean(
-        st.configured && st.gatewayReachable && st.sdkLoaded,
-      );
+      const liveConnected = Boolean(st.configured && st.gatewayReachable && st.sdkLoaded);
       const archivedImportReady = !liveConnected && orderCount > 0;
       return {
         broker: 'HSTONG' as const,
@@ -218,11 +201,7 @@ export class HstongSyncService {
     const existingSet = new Set(existingRows.map((r) => r.orderId));
 
     const hkSyms = rawOrders
-      .filter(
-        (o) =>
-          o.market === 'HK' &&
-          !/[\u4e00-\u9fff]/.test(String(o.stockName ?? '')),
-      )
+      .filter((o) => o.market === 'HK' && !/[\u4e00-\u9fff]/.test(String(o.stockName ?? '')))
       .map((o) => normalizeSymbol(o.symbol));
     const cnMap =
       hkSyms.length > 0
@@ -237,14 +216,9 @@ export class HstongSyncService {
       try {
         const dbOrderId = `HSTONG:${raw.orderId}`;
         const normSym = normalizeSymbol(raw.symbol);
-        const mkt: SyncMarket =
-          raw.market === 'HK' ? 'HK' : inferMarketFromSymbol(normSym, 'US');
+        const mkt: SyncMarket = raw.market === 'HK' ? 'HK' : inferMarketFromSymbol(normSym, 'US');
         const instType = inferInstrumentType(normSym, raw.stockName);
-        const underlyingSym = inferUnderlyingSymbol(
-          normSym,
-          raw.stockName,
-          instType,
-        );
+        const underlyingSym = inferUnderlyingSymbol(normSym, raw.stockName, instType);
         const multiplier = getContractMultiplier(instType);
         const stockName = cnMap.get(normSym) || String(raw.stockName || normSym);
         const tradeTime = new Date(raw.tradeTime);
@@ -269,9 +243,7 @@ export class HstongSyncService {
             orderTag: 'Normal',
             orderType: String(raw.orderType || 'LO'),
             feeTotal: roundHalfUp(Number(raw.feeTotal ?? 0), 2),
-            tradeTime: Number.isNaN(tradeTime.getTime())
-              ? new Date()
-              : tradeTime,
+            tradeTime: Number.isNaN(tradeTime.getTime()) ? new Date() : tradeTime,
           },
           ['orderId'],
         );
@@ -284,8 +256,9 @@ export class HstongSyncService {
           orderId: dbOrderId,
         });
 
-        const fees: Array<{ code: string; name?: string; amount: number }> =
-          Array.isArray(raw.fees) ? raw.fees : [];
+        const fees: Array<{ code: string; name?: string; amount: number }> = Array.isArray(raw.fees)
+          ? raw.fees
+          : [];
         if (fees.length > 0) {
           const entities = fees
             .filter((f) => Number(f.amount) > 0)
@@ -324,9 +297,7 @@ export class HstongSyncService {
       const cur = String(cf.moneyType ?? cf.currency ?? 'HKD').toUpperCase();
       const eventTime = new Date(cf.businessTime ?? cf.occurDate ?? Date.now());
       const hash = createHash('sha256')
-        .update(
-          `HSTONG|${cf.serialNo ?? ''}|${eventTime.toISOString()}|${bizName}|${amt}|${cur}`,
-        )
+        .update(`HSTONG|${cf.serialNo ?? ''}|${eventTime.toISOString()}|${bizName}|${amt}|${cur}`)
         .digest('hex')
         .slice(0, 32);
 
@@ -383,9 +354,7 @@ export class HstongSyncService {
       const mkt: SyncMarket = cur === 'HKD' ? 'HK' : 'US';
       const rawCode = String(cf.stockCode ?? cf.symbol ?? '').trim();
       const sym = rawCode
-        ? normalizeSymbol(
-            rawCode.includes('.') ? rawCode : `${rawCode}.${mkt}`,
-          )
+        ? normalizeSymbol(rawCode.includes('.') ? rawCode : `${rawCode}.${mkt}`)
         : 'ACCOUNT';
 
       await this.tradeCashEventRepo.upsert(
@@ -395,8 +364,7 @@ export class HstongSyncService {
           eventKey: `HSTONG|${hash}`,
           market: mkt,
           symbol: sym,
-          underlyingSymbol:
-            sym === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(sym, bizName),
+          underlyingSymbol: sym === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(sym, bizName),
           eventType,
           flowName: bizName,
           amount: amt,
@@ -436,15 +404,11 @@ export class HstongSyncService {
     let parsed: any;
     try {
       const pythonBin = process.env.HSTONG_PYTHON_BIN?.trim() || 'python3';
-      const { stdout } = await execFileAsync(
-        pythonBin,
-        [this.excelScriptPath, targetDir],
-        {
-          env: process.env,
-          timeout: 60_000,
-          maxBuffer: 20 * 1024 * 1024,
-        },
-      );
+      const { stdout } = await execFileAsync(pythonBin, [this.excelScriptPath, targetDir], {
+        env: process.env,
+        timeout: 60_000,
+        maxBuffer: 20 * 1024 * 1024,
+      });
       parsed = JSON.parse(stdout.trim());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -452,18 +416,12 @@ export class HstongSyncService {
       throw new BadRequestException(`解析华盛 Excel 脚本执行失败: ${msg}`);
     }
     if (!parsed?.ok) {
-      throw new BadRequestException(
-        parsed?.message || '解析华盛证券 Excel 对账单失败',
-      );
+      throw new BadRequestException(parsed?.message || '解析华盛证券 Excel 对账单失败');
     }
 
     const rawOrders: any[] = Array.isArray(parsed.orders) ? parsed.orders : [];
-    const rawCashEvents: any[] = Array.isArray(parsed.cashEvents)
-      ? parsed.cashEvents
-      : [];
-    const rawFunding: any[] = Array.isArray(parsed.fundingRecords)
-      ? parsed.fundingRecords
-      : [];
+    const rawCashEvents: any[] = Array.isArray(parsed.cashEvents) ? parsed.cashEvents : [];
+    const rawFunding: any[] = Array.isArray(parsed.fundingRecords) ? parsed.fundingRecords : [];
 
     // 归档导入会整批替换历史记录，误选只有无关工作簿的目录时不能清空账本。
     if (!rawOrders.length && !rawCashEvents.length && !rawFunding.length) {
@@ -474,11 +432,7 @@ export class HstongSyncService {
     });
 
     const hkSyms = rawOrders
-      .filter(
-        (o) =>
-          o.market === 'HK' &&
-          !/[\u4e00-\u9fff]/.test(String(o.stockName ?? '')),
-      )
+      .filter((o) => o.market === 'HK' && !/[\u4e00-\u9fff]/.test(String(o.stockName ?? '')))
       .map((o) => normalizeSymbol(o.symbol));
     const cnMap =
       hkSyms.length > 0
@@ -493,159 +447,151 @@ export class HstongSyncService {
 
     try {
       await this.tradeOrderRepo.manager.transaction(async (em) => {
-      const orderRepo = em.getRepository(TradeOrder);
-      const feeRepo = em.getRepository(TradeOrderFee);
-      const cashRepo = em.getRepository(TradeCashEvent);
-      const fundingRepo = em.getRepository(TradeFundingRecord);
+        const orderRepo = em.getRepository(TradeOrder);
+        const feeRepo = em.getRepository(TradeOrderFee);
+        const cashRepo = em.getRepository(TradeCashEvent);
+        const fundingRepo = em.getRepository(TradeFundingRecord);
 
-      // Strictly scoped to broker = 'HSTONG' — never touches LONGPORT or TIGER
-      await feeRepo.delete({ broker: 'HSTONG' });
-      await orderRepo.delete({ broker: 'HSTONG' });
-      await cashRepo.delete({ broker: 'HSTONG' });
-      await fundingRepo.delete({ broker: 'HSTONG' });
+        // Strictly scoped to broker = 'HSTONG' — never touches LONGPORT or TIGER
+        await feeRepo.delete({ broker: 'HSTONG' });
+        await orderRepo.delete({ broker: 'HSTONG' });
+        await cashRepo.delete({ broker: 'HSTONG' });
+        await fundingRepo.delete({ broker: 'HSTONG' });
 
-      for (const raw of rawOrders) {
-        const dbOrderId = String(raw.orderId).startsWith('HSTONG:')
-          ? String(raw.orderId)
-          : `HSTONG:${raw.orderId}`;
-        const normSym = normalizeSymbol(raw.symbol);
-        const mkt: SyncMarket =
-          raw.market === 'HK' ? 'HK' : inferMarketFromSymbol(normSym, 'US');
-        const instType = inferInstrumentType(normSym, raw.stockName);
-        const underlyingSym = inferUnderlyingSymbol(
-          normSym,
-          raw.stockName,
-          instType,
-        );
-        const multiplier = getContractMultiplier(instType);
-        const stockName = cnMap.get(normSym) || String(raw.stockName || normSym);
-        const side: 'BUY' | 'SELL' = raw.side === 'SELL' ? 'SELL' : 'BUY';
-        const absQty = Math.abs(Math.round(Number(raw.quantity)));
-        const signedQty = side === 'SELL' ? -absQty : absQty;
-        const feeTotal = roundHalfUp(Math.abs(Number(raw.feeTotal ?? 0)), 2);
-        const tradeTime = new Date(raw.tradeTime);
+        for (const raw of rawOrders) {
+          const dbOrderId = String(raw.orderId).startsWith('HSTONG:')
+            ? String(raw.orderId)
+            : `HSTONG:${raw.orderId}`;
+          const normSym = normalizeSymbol(raw.symbol);
+          const mkt: SyncMarket = raw.market === 'HK' ? 'HK' : inferMarketFromSymbol(normSym, 'US');
+          const instType = inferInstrumentType(normSym, raw.stockName);
+          const underlyingSym = inferUnderlyingSymbol(normSym, raw.stockName, instType);
+          const multiplier = getContractMultiplier(instType);
+          const stockName = cnMap.get(normSym) || String(raw.stockName || normSym);
+          const side: 'BUY' | 'SELL' = raw.side === 'SELL' ? 'SELL' : 'BUY';
+          const absQty = Math.abs(Math.round(Number(raw.quantity)));
+          const signedQty = side === 'SELL' ? -absQty : absQty;
+          const feeTotal = roundHalfUp(Math.abs(Number(raw.feeTotal ?? 0)), 2);
+          const tradeTime = new Date(raw.tradeTime);
 
-        await orderRepo.insert(
-          orderRepo.create({
-            broker: 'HSTONG',
-            accountType: 'MAIN',
-            orderId: dbOrderId,
-            market: mkt,
-            symbol: normSym,
-            underlyingSymbol: underlyingSym,
-            stockName,
-            side,
-            currency: raw.currency || (mkt === 'HK' ? 'HKD' : 'USD'),
-            quantity: signedQty,
-            price: normalizeMoney(raw.price, 4),
-            amount: roundHalfUp(Math.abs(Number(raw.amount)), 2),
-            instrumentType: instType,
-            contractMultiplier: multiplier,
-            orderStatus: String(raw.orderStatus || 'Filled'),
-            orderTag: String(raw.orderTag || 'Normal'),
-            orderType: String(raw.orderType || 'LO'),
-            feeTotal,
-            tradeTime: Number.isNaN(tradeTime.getTime())
-              ? new Date()
-              : tradeTime,
-          }),
-        );
-        if (existingCount > 0) updated++;
-        else inserted++;
-
-        if (feeTotal > 0) {
-          await feeRepo.insert(
-            feeRepo.create({
+          await orderRepo.insert(
+            orderRepo.create({
               broker: 'HSTONG',
               accountType: 'MAIN',
               orderId: dbOrderId,
               market: mkt,
-              feeCode: 'HSTongTotalFee',
-              feeName: '华盛交易综合费用(佣金/平台/税费)',
-              amount: normalizeMoney(feeTotal, 4),
+              symbol: normSym,
+              underlyingSymbol: underlyingSym,
+              stockName,
+              side,
               currency: raw.currency || (mkt === 'HK' ? 'HKD' : 'USD'),
+              quantity: signedQty,
+              price: normalizeMoney(raw.price, 4),
+              amount: roundHalfUp(Math.abs(Number(raw.amount)), 2),
+              instrumentType: instType,
+              contractMultiplier: multiplier,
+              orderStatus: String(raw.orderStatus || 'Filled'),
+              orderTag: String(raw.orderTag || 'Normal'),
+              orderType: String(raw.orderType || 'LO'),
+              feeTotal,
+              tradeTime: Number.isNaN(tradeTime.getTime()) ? new Date() : tradeTime,
             }),
           );
-          feesInserted++;
+          if (existingCount > 0) updated++;
+          else inserted++;
+
+          if (feeTotal > 0) {
+            await feeRepo.insert(
+              feeRepo.create({
+                broker: 'HSTONG',
+                accountType: 'MAIN',
+                orderId: dbOrderId,
+                market: mkt,
+                feeCode: 'HSTongTotalFee',
+                feeName: '华盛交易综合费用(佣金/平台/税费)',
+                amount: normalizeMoney(feeTotal, 4),
+                currency: raw.currency || (mkt === 'HK' ? 'HKD' : 'USD'),
+              }),
+            );
+            feesInserted++;
+          }
         }
-      }
 
-      for (const cf of rawCashEvents) {
-        const amt = roundHalfUp(Number(cf.amount ?? 0), 2);
-        if (!Number.isFinite(amt) || amt === 0) continue;
-        const cur = String(cf.currency || 'HKD').toUpperCase();
-        const mkt: SyncMarket =
-          cf.market === 'US' ? 'US' : cur === 'USD' ? 'US' : 'HK';
-        const rawSym = String(cf.symbol || 'ACCOUNT').trim();
-        const sym =
-          rawSym === 'ACCOUNT' ? 'ACCOUNT' : normalizeSymbol(rawSym);
-        const eventTime = new Date(cf.eventTime);
-        const hash = createHash('sha256')
-          .update(
-            `HSTONG|EXCEL|${cf.eventType}|${cf.flowName}|${mkt}|${sym}|${cur}|${amt}|${eventTime.toISOString()}|${cf.occurrence ?? 0}|${cf.description ?? ''}`,
-          )
-          .digest('hex')
-          .slice(0, 32);
+        for (const cf of rawCashEvents) {
+          const amt = roundHalfUp(Number(cf.amount ?? 0), 2);
+          if (!Number.isFinite(amt) || amt === 0) continue;
+          const cur = String(cf.currency || 'HKD').toUpperCase();
+          const mkt: SyncMarket = cf.market === 'US' ? 'US' : cur === 'USD' ? 'US' : 'HK';
+          const rawSym = String(cf.symbol || 'ACCOUNT').trim();
+          const sym = rawSym === 'ACCOUNT' ? 'ACCOUNT' : normalizeSymbol(rawSym);
+          const eventTime = new Date(cf.eventTime);
+          const hash = createHash('sha256')
+            .update(
+              `HSTONG|EXCEL|${cf.eventType}|${
+                cf.flowName
+              }|${mkt}|${sym}|${cur}|${amt}|${eventTime.toISOString()}|${cf.occurrence ?? 0}|${
+                cf.description ?? ''
+              }`,
+            )
+            .digest('hex')
+            .slice(0, 32);
 
-        await cashRepo.insert(
-          cashRepo.create({
-            broker: 'HSTONG',
-            accountType: 'MAIN',
-            eventKey: `HSTONG|EXCEL|${hash}`,
-            market: mkt,
-            symbol: sym,
-            underlyingSymbol:
-              sym === 'ACCOUNT'
-                ? 'ACCOUNT'
-                : inferUnderlyingSymbol(sym, cf.flowName),
-            eventType: cf.eventType as CashEventType,
-            flowName: String(cf.flowName || cf.eventType),
-            amount: amt,
-            currency: cur,
-            settledQuantity: null,
-            closeRemainingPosition: false,
-            description: String(cf.description || cf.flowName || ''),
-            eventTime: Number.isNaN(eventTime.getTime())
-              ? new Date()
-              : eventTime,
-          }),
-        );
-        cashEventsSynced++;
-      }
+          await cashRepo.insert(
+            cashRepo.create({
+              broker: 'HSTONG',
+              accountType: 'MAIN',
+              eventKey: `HSTONG|EXCEL|${hash}`,
+              market: mkt,
+              symbol: sym,
+              underlyingSymbol:
+                sym === 'ACCOUNT' ? 'ACCOUNT' : inferUnderlyingSymbol(sym, cf.flowName),
+              eventType: cf.eventType as CashEventType,
+              flowName: String(cf.flowName || cf.eventType),
+              amount: amt,
+              currency: cur,
+              settledQuantity: null,
+              closeRemainingPosition: false,
+              description: String(cf.description || cf.flowName || ''),
+              eventTime: Number.isNaN(eventTime.getTime()) ? new Date() : eventTime,
+            }),
+          );
+          cashEventsSynced++;
+        }
 
-      for (const fr of rawFunding) {
-        const amt = roundHalfUp(Number(fr.amount ?? 0), 2);
-        if (!Number.isFinite(amt) || amt === 0) continue;
-        const cur = String(fr.currency || 'HKD').toUpperCase();
-        const recType: FundingRecordType =
-          fr.recordType === 'WITHDRAWAL' ? 'WITHDRAWAL' : 'DEPOSIT';
-        const signedAmt =
-          recType === 'WITHDRAWAL' ? -Math.abs(amt) : Math.abs(amt);
-        const eventTime = new Date(fr.eventTime);
-        const hash = createHash('sha256')
-          .update(
-            `HSTONG|EXCEL|FUND|${recType}|${fr.flowName}|${cur}|${signedAmt}|${eventTime.toISOString()}|${fr.occurrence ?? 0}|${fr.description ?? ''}`,
-          )
-          .digest('hex')
-          .slice(0, 32);
+        for (const fr of rawFunding) {
+          const amt = roundHalfUp(Number(fr.amount ?? 0), 2);
+          if (!Number.isFinite(amt) || amt === 0) continue;
+          const cur = String(fr.currency || 'HKD').toUpperCase();
+          const recType: FundingRecordType =
+            fr.recordType === 'WITHDRAWAL' ? 'WITHDRAWAL' : 'DEPOSIT';
+          const signedAmt = recType === 'WITHDRAWAL' ? -Math.abs(amt) : Math.abs(amt);
+          const eventTime = new Date(fr.eventTime);
+          const hash = createHash('sha256')
+            .update(
+              `HSTONG|EXCEL|FUND|${recType}|${
+                fr.flowName
+              }|${cur}|${signedAmt}|${eventTime.toISOString()}|${fr.occurrence ?? 0}|${
+                fr.description ?? ''
+              }`,
+            )
+            .digest('hex')
+            .slice(0, 32);
 
-        await fundingRepo.insert(
-          fundingRepo.create({
-            broker: 'HSTONG',
-            eventKey: `HSTONG|EXCEL|FUND|${hash}`,
-            recordType: recType,
-            flowName: String(fr.flowName || recType),
-            amount: signedAmt,
-            absAmount: Math.abs(signedAmt),
-            currency: cur,
-            description: String(fr.description || ''),
-            eventTime: Number.isNaN(eventTime.getTime())
-              ? new Date()
-              : eventTime,
-          }),
-        );
-        fundingRecordsSynced++;
-      }
+          await fundingRepo.insert(
+            fundingRepo.create({
+              broker: 'HSTONG',
+              eventKey: `HSTONG|EXCEL|FUND|${hash}`,
+              recordType: recType,
+              flowName: String(fr.flowName || recType),
+              amount: signedAmt,
+              absAmount: Math.abs(signedAmt),
+              currency: cur,
+              description: String(fr.description || ''),
+              eventTime: Number.isNaN(eventTime.getTime()) ? new Date() : eventTime,
+            }),
+          );
+          fundingRecordsSynced++;
+        }
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -714,8 +660,7 @@ export class HstongSyncService {
       const sym = normalizeSymbol(p.symbol);
       const qty = Number(p.quantity ?? 0);
       if (!qty) continue;
-      const mkt: SyncMarket =
-        p.market === 'HK' ? 'HK' : inferMarketFromSymbol(sym);
+      const mkt: SyncMarket = p.market === 'HK' ? 'HK' : inferMarketFromSymbol(sym);
       brokerMap.set(sym, {
         symbol: sym,
         stockName: String(p.stockName || sym),
@@ -792,8 +737,7 @@ export class HstongSyncService {
           symbol: sym,
           stockName: b?.stockName ?? d?.stockName ?? '',
           market: b?.market ?? d?.market ?? inferMarketFromSymbol(sym),
-          instrumentType:
-            b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
+          instrumentType: b?.instrumentType ?? d?.instrumentType ?? inferInstrumentType(sym),
           brokerQty: bQty,
           dbQty: dQty,
           diffQty: dQty - bQty,

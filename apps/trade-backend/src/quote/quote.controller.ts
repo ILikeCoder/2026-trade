@@ -5,10 +5,7 @@ export class QuoteController {
   constructor(private readonly quoteService: QuoteService) {}
 
   @Get()
-  async getQuotes(
-    @Query('symbol') symbol?: string,
-    @Query('symbols') symbols?: string,
-  ) {
+  async getQuotes(@Query('symbol') symbol?: string, @Query('symbols') symbols?: string) {
     if (typeof symbols === 'string' && symbols.trim()) {
       return this.quoteService.getQuotes(symbols.split(','));
     }

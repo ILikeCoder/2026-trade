@@ -35,9 +35,7 @@ async function testExactQuery() {
     const orders = await qb.getMany();
 
     console.log('📊 前端精确查询结果\n');
-    console.log(
-      `查询参数: market=${query.market}&instrumentType=${query.instrumentType}`,
-    );
+    console.log(`查询参数: market=${query.market}&instrumentType=${query.instrumentType}`);
     console.log(`返回订单数: ${orders.length}`);
 
     // 查看返回的订单都是什么

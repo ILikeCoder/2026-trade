@@ -11,12 +11,7 @@ import { QuoteModule } from '../quote/quote.module';
 @Module({
   imports: [
     QuoteModule,
-    TypeOrmModule.forFeature([
-      TradeOrder,
-      TradeOrderFee,
-      TradeCashEvent,
-      TradeFundingRecord,
-    ]),
+    TypeOrmModule.forFeature([TradeOrder, TradeOrderFee, TradeCashEvent, TradeFundingRecord]),
   ],
   controllers: [TradeOrderController],
   providers: [TradeOrderService],
