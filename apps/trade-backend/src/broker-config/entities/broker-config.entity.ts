@@ -16,6 +16,19 @@ export type SupportedConfigBroker =
 
 export type BrokerAuthMode = 'OPENAPI' | 'EXCEL_IMPORT' | 'FLEX_QUERY';
 
+// 保留旧表的 timestamp 类型：直接改为 timestamptz 会让 synchronize
+// 删除再重建已有列。pg 按进程本地时区读写裸时间，这里显式映射为 UTC。
+export const utcTimestamp = {
+  to(date: Date | null) {
+    if (!date) return date;
+    return new Date(date.toISOString().slice(0, -1));
+  },
+  from(date: Date | null) {
+    if (!date) return date;
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  },
+};
+
 @Entity('broker_config')
 export class BrokerConfigEntity {
   @PrimaryGeneratedColumn()
@@ -44,7 +57,7 @@ export class BrokerConfigEntity {
   @Column({ type: 'text', default: '{}' })
   metaJson: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamp', nullable: true, transformer: utcTimestamp })
   lastTestedAt: Date | null;
 
   @Column({ type: 'boolean', nullable: true })
@@ -53,9 +66,9 @@ export class BrokerConfigEntity {
   @Column({ type: 'text', default: '' })
   lastTestMessage: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamp', transformer: utcTimestamp })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamp', transformer: utcTimestamp })
   updatedAt: Date;
 }

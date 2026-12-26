@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { In, Repository } from 'typeorm';
 
@@ -25,6 +25,7 @@ import {
   TradeOrder,
   type InstrumentType,
 } from '../trade-order/entities/trade-order.entity';
+import { statementDirectory } from './import-directory';
 import { normalizeMoney } from '../utils/money';
 import {
   getContractMultiplier,
@@ -120,7 +121,7 @@ export class IbkrSyncService {
       return {
         source: resolved.source,
         accountId: resolved.values.accountId || '',
-        flexToken: resolved.values.flexToken || '',
+        flexToken: (resolved.values.flexToken || '').trim(),
         queryIds: (resolved.values.queryId || '')
           .split(/[,，\s]+/)
           .map((s) => s.trim())
@@ -267,10 +268,38 @@ export class IbkrSyncService {
     };
   }
 
+  private readOpenPositions(xml: string) {
+    // 按账户和代码选择明细层级，不能用一只股票的汇总行排除其他股票的 LOT。
+    const groups = new Map<string, Record<string, string>[]>();
+    for (const row of parseXmlTagAttributes(xml, 'OpenPosition')) {
+      if (
+        !row.symbol?.trim() ||
+        !row.position?.trim() ||
+        !Number.isFinite(Number(row.position))
+      ) continue;
+      const key = `${row.accountId ?? ''}::${this.normalizeIbkrSymbol(row).symbol}`;
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      groups.set(key, group);
+    }
+
+    return Array.from(groups.values()).flatMap((rows) => {
+      const summary = rows.filter(
+        (p) => p.levelOfDetail?.trim().toUpperCase() === 'SUMMARY',
+      ).at(-1);
+      if (summary) return [summary];
+      const lots = rows.filter(
+        (p) => p.levelOfDetail?.trim().toUpperCase() === 'LOT',
+      );
+      // 旧报表没有 levelOfDetail 时沿用最后一条持仓快照。
+      return lots.length ? lots : rows.filter((p) => !p.levelOfDetail).slice(-1);
+    });
+  }
+
   async parseAndPersistFlexXml(xml: string) {
     const trades = parseXmlTagAttributes(xml, 'Trade');
     const cashTxns = parseXmlTagAttributes(xml, 'CashTransaction');
-    const openPositions = parseXmlTagAttributes(xml, 'OpenPosition');
+    const openPositions = this.readOpenPositions(xml);
 
     let inserted = 0;
     let updated = 0;
@@ -601,13 +630,7 @@ export class IbkrSyncService {
   }
 
   async importXmlFolder(folderPath: string) {
-    const dir = folderPath?.trim();
-    if (!dir || !existsSync(dir)) {
-      throw new BadRequestException(`IBKR XML 目录不存在: ${dir}`);
-    }
-    const files = readdirSync(dir)
-      .filter((f) => f.toLowerCase().endsWith('.xml'))
-      .sort();
+    const { dir, files } = statementDirectory(folderPath, '.xml');
     if (files.length === 0) {
       throw new BadRequestException(`目录 ${dir} 中未找到任何 .xml 文件`);
     }
@@ -642,6 +665,12 @@ export class IbkrSyncService {
 
   async reconcilePositions() {
     const creds = this.resolveCreds();
+    const latestQid = creds.queryIds.at(-1);
+    if (!creds.flexToken || !latestQid) {
+      throw new BadRequestException(
+        '请先在「券商授权配置」中填写盈透 Flex Token 与 Activity Flex Query ID',
+      );
+    }
     const brokerMap = new Map<
       string,
       {
@@ -655,24 +684,29 @@ export class IbkrSyncService {
       }
     >();
 
-    if (creds.flexToken && creds.queryIds.length > 0) {
-      const latestQid = creds.queryIds[creds.queryIds.length - 1]!;
-      const xml = await this.fetchFlexStatementXml(creds.flexToken, latestQid);
-      const openPos = parseXmlTagAttributes(xml, 'OpenPosition');
-      for (const p of openPos) {
-        const qty = Number(p.position ?? 0);
-        if (!qty) continue;
-        const meta = this.normalizeIbkrSymbol(p);
-        brokerMap.set(meta.symbol, {
-          symbol: meta.symbol,
-          stockName: (p.description || meta.symbol).trim(),
-          market: meta.market,
-          instrumentType: meta.instrumentType,
-          quantity: qty,
-          costPrice: Number(p.costBasisPrice ?? 0),
-          currency: (p.currency || (meta.market === 'HK' ? 'HKD' : 'USD')).toUpperCase(),
-        });
+    const xml = await this.fetchFlexStatementXml(creds.flexToken, latestQid);
+    for (const p of this.readOpenPositions(xml)) {
+      const qty = Number(p.position);
+      if (!qty) continue;
+      const meta = this.normalizeIbkrSymbol(p);
+      const previous = brokerMap.get(meta.symbol);
+      const quantity = (previous?.quantity ?? 0) + qty;
+      if (!quantity) {
+        brokerMap.delete(meta.symbol);
+        continue;
       }
+      const cost = Number(p.costBasisPrice ?? 0);
+      brokerMap.set(meta.symbol, {
+        symbol: meta.symbol,
+        stockName: (p.description || meta.symbol).trim(),
+        market: meta.market,
+        instrumentType: meta.instrumentType,
+        quantity,
+        costPrice: previous
+          ? (previous.costPrice * previous.quantity + cost * qty) / quantity
+          : cost,
+        currency: (p.currency || (meta.market === 'HK' ? 'HKD' : 'USD')).toUpperCase(),
+      });
     }
 
     const dbRows = await this.tradeOrderRepo

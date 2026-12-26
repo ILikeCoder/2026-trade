@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export interface AuthTokenPayload {
   sub: string;
@@ -9,6 +9,8 @@ export interface AuthTokenPayload {
   exp: number;
 }
 
+// 未配置任何签名密钥时只允许本次进程签发的令牌，避免共享固定密钥。
+const localSecret = randomBytes(32).toString('hex');
 const TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 @Injectable()
@@ -26,11 +28,7 @@ export class AuthService {
   }
 
   private getSecret(): string {
-    return (
-      process.env.AUTH_SECRET ||
-      process.env.LONGPORT_APP_SECRET ||
-      '2026-trade-local-auth-secret'
-    );
+    return process.env.AUTH_SECRET || process.env.LONGPORT_APP_SECRET || localSecret;
   }
 
   private base64UrlEncode(input: string | Buffer): string {
@@ -44,9 +42,7 @@ export class AuthService {
   private base64UrlDecode(input: string): string {
     const padded = input.replace(/-/g, '+').replace(/_/g, '/');
     const padLength = (4 - (padded.length % 4)) % 4;
-    return Buffer.from(padded + '='.repeat(padLength), 'base64').toString(
-      'utf8',
-    );
+    return Buffer.from(padded + '='.repeat(padLength), 'base64').toString('utf8');
   }
 
   private sign(data: string): string {
@@ -56,9 +52,7 @@ export class AuthService {
 
   issueToken(username: string): string {
     const now = Math.floor(Date.now() / 1000);
-    const header = this.base64UrlEncode(
-      JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
-    );
+    const header = this.base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const payload: AuthTokenPayload = {
       sub: '1',
       username,
@@ -82,24 +76,19 @@ export class AuthService {
 
     const sigBuf = Buffer.from(signature);
     const expectedBuf = Buffer.from(expectedSig);
-    if (
-      sigBuf.length !== expectedBuf.length ||
-      !timingSafeEqual(sigBuf, expectedBuf)
-    ) {
+    if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
       throw new UnauthorizedException('登录凭证校验失败，请重新登录');
     }
 
     let payload: AuthTokenPayload;
     try {
-      payload = JSON.parse(
-        this.base64UrlDecode(encodedPayload),
-      ) as AuthTokenPayload;
+      payload = JSON.parse(this.base64UrlDecode(encodedPayload)) as AuthTokenPayload;
     } catch {
       throw new UnauthorizedException('登录凭证解析失败，请重新登录');
     }
 
     const now = Math.floor(Date.now() / 1000);
-    if (!payload.exp || payload.exp < now) {
+    if (!payload || !Number.isFinite(payload.exp) || payload.exp <= now) {
       throw new UnauthorizedException('登录已过期，请重新登录');
     }
 

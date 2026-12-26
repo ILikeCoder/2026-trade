@@ -6,7 +6,7 @@ export type SyncAccountParam = 'MAIN' | 'SUB' | 'ALL';
 
 export class SyncHistoryDto {
   @IsOptional()
-  @IsIn(['LONGPORT', 'TIGER', 'HSTONG'])
+  @IsIn(['LONGPORT', 'TIGER', 'HSTONG', 'IBKR'])
   broker?: BrokerType;
 
   @IsOptional()

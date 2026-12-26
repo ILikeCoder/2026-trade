@@ -103,7 +103,7 @@ export const syncHistory = (params: {
   account?: 'ALL' | 'MAIN' | 'SUB';
   broker?: BrokerType;
   endAt?: string;
-  market: 'ALL' | 'HK' | 'US';
+  market: MarketFilter;
   mode?: 'full' | 'incremental';
   startAt?: string;
 }) =>

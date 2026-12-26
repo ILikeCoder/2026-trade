@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import type { HindsightFinding, HindsightReview } from './types';
+import type {
+  HindsightCampaign,
+  HindsightFinding,
+  HindsightReview,
+} from './types';
 
-import { computed, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 
 import { Button, Tag } from 'ant-design-vue';
 
 import { formatTime } from '#/utils/trade-format';
 
 import {
+  brokerName,
+  contractKey,
   formatMoney,
   formatOptionSymbol,
   formatPrice,
@@ -20,6 +26,7 @@ import {
 const props = defineProps<{
   currency: string;
   review: HindsightReview;
+  showBroker: boolean;
 }>();
 
 const showAllCampaigns = ref(false);
@@ -64,6 +71,28 @@ const gradeTheme = computed(() => {
     }
   }
 });
+
+// 复盘正文是后端生成的整段文本，只让其中的金额和百分比保持为一个整体。
+function ReviewText({ text }: { text: string }) {
+  return text
+    .split(/([+-]?(?:(?:HK)?\$\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?%))/g)
+    .map((part, i) =>
+      i % 2 === 0
+        ? part
+        : h('span', { class: 'whitespace-nowrap tabular-nums' }, part),
+    );
+}
+
+function campaignTags(c: HindsightCampaign) {
+  if (
+    c.status === 'CLOSED' &&
+    c.instrumentType !== 'STOCK' &&
+    c.avgExitPrice === 0
+  ) {
+    return c.tags;
+  }
+  return c.tags.filter((tag) => tag !== '到期归零');
+}
 
 function findingStyle(severity: HindsightFinding['severity']) {
   switch (severity) {
@@ -141,7 +170,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
           <p
             class="!mb-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300"
           >
-            {{ review.verdict }}
+            <ReviewText :text="review.verdict" />
           </p>
         </div>
 
@@ -157,9 +186,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
           </div>
           <div>
             <div class="text-[11px] text-slate-400">操作纪律评分</div>
-            <div
-              class="text-xl font-bold text-slate-900 dark:text-slate-100"
-            >
+            <div class="text-xl font-bold text-slate-900 dark:text-slate-100">
               {{ review.score }}
               <span class="text-xs font-normal text-slate-400">/ 100</span>
             </div>
@@ -177,7 +204,8 @@ function findingStyle(severity: HindsightFinding['severity']) {
         >
           <span>当时买卖情况与亏损/盈利根因剖析</span>
           <span class="text-xs font-normal text-slate-400">
-            毛利 {{ formatSignedMoney(review.metrics.grossPnlBeforeFee, currency) }}
+            毛利
+            {{ formatSignedMoney(review.metrics.grossPnlBeforeFee, currency) }}
             · 费用占比 {{ review.metrics.feeDragPctOfCapital }}%
           </span>
         </div>
@@ -205,7 +233,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
               </div>
               <span
                 v-if="item.impactAmount !== undefined"
-                class="text-xs font-bold"
+                class="whitespace-nowrap text-xs font-bold tabular-nums"
                 :class="pnlClass(item.impactAmount)"
               >
                 影响 {{ formatSignedMoney(item.impactAmount, currency) }}
@@ -214,7 +242,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
             <div
               class="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300"
             >
-              {{ item.detail }}
+              <ReviewText :text="item.detail" />
             </div>
           </div>
         </div>
@@ -231,22 +259,26 @@ function findingStyle(severity: HindsightFinding['severity']) {
             :key="w.id"
             class="rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3.5 dark:border-indigo-500/25 dark:bg-indigo-500/10"
           >
-            <div
-              class="text-xs font-bold text-indigo-900 dark:text-indigo-200"
-            >
+            <div class="text-xs font-bold text-indigo-900 dark:text-indigo-200">
               {{ w.title }}
             </div>
             <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-slate-500 dark:text-slate-400">
                 实际
-                <strong :class="pnlClass(w.actualPnl)">
+                <strong
+                  class="whitespace-nowrap tabular-nums"
+                  :class="pnlClass(w.actualPnl)"
+                >
                   {{ formatSignedMoney(w.actualPnl, currency) }}
                 </strong>
               </span>
               <span class="text-slate-400">→</span>
               <span class="text-slate-700 dark:text-slate-200">
                 推演结果
-                <strong :class="pnlClass(w.simulatedPnl)">
+                <strong
+                  class="whitespace-nowrap tabular-nums"
+                  :class="pnlClass(w.simulatedPnl)"
+                >
                   {{ formatSignedMoney(w.simulatedPnl, currency) }}
                 </strong>
               </span>
@@ -257,7 +289,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
             <div
               class="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400"
             >
-              {{ w.description }}
+              <ReviewText :text="w.description" />
             </div>
           </div>
         </div>
@@ -279,7 +311,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
               >
                 {{ idx + 1 }}
               </span>
-              <span>{{ rule }}</span>
+              <span><ReviewText :text="rule" /></span>
             </div>
           </div>
         </div>
@@ -291,7 +323,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
       v-if="review.campaigns.length > 0"
       class="border-t border-slate-100 bg-slate-50/50 px-5 py-4 dark:border-slate-800 dark:bg-slate-900/50"
     >
-      <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 pr-14">
         <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">
           分轮次买卖战役回放（共 {{ review.campaigns.length }} 轮：正股
           {{ review.metrics.stockCampaignCount }} 轮 / 衍生品
@@ -315,12 +347,19 @@ function findingStyle(severity: HindsightFinding['severity']) {
       <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="c in displayedCampaigns"
-          :key="`${c.roundIndex}-${c.symbol}-${c.accountType}`"
+          :key="`${contractKey(c)}-${c.roundIndex}`"
           class="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-800/80"
         >
           <div>
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex min-w-0 items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                <Tag
+                  v-if="showBroker"
+                  class="!m-0 !text-[11px]"
+                  color="geekblue"
+                >
+                  {{ brokerName(c.broker) }}
+                </Tag>
                 <span
                   class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200"
                 >
@@ -352,8 +391,13 @@ function findingStyle(severity: HindsightFinding['severity']) {
 
             <div class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <span>
-                均买 {{ formatPrice(c.avgEntryPrice) }} → 均卖
-                {{ formatPrice(c.avgExitPrice) }}
+                {{ c.direction === 'SHORT' ? '均空' : '均买' }}
+                {{ formatPrice(c.avgEntryPrice) }} →
+                <template v-if="c.status === 'CLOSED'">
+                  {{ c.direction === 'SHORT' ? '均平' : '均卖' }}
+                  {{ formatPrice(c.avgExitPrice) }}
+                </template>
+                <template v-else>持仓中</template>
               </span>
               <span class="mx-1">·</span>
               <span>峰值 {{ formatMoney(c.maxCapital, currency) }}</span>
@@ -375,7 +419,7 @@ function findingStyle(severity: HindsightFinding['severity']) {
             </span>
             <div class="flex flex-wrap gap-1">
               <Tag
-                v-for="t in c.tags"
+                v-for="t in campaignTags(c)"
                 :key="t"
                 class="!m-0 !text-[10px]"
                 :color="

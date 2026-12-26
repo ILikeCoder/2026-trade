@@ -8,6 +8,7 @@ import { Repository } from 'typeorm';
 
 import {
   BrokerConfigEntity,
+  utcTimestamp,
   type BrokerAuthMode,
   type SupportedConfigBroker,
 } from './entities/broker-config.entity';
@@ -27,19 +28,12 @@ export interface BrokerCatalogItem {
   name: string;
   subtitle: string;
   defaultAuthMode: BrokerAuthMode;
+  hiddenInUi?: boolean;
   supportedAuthModes: Array<{ label: string; value: BrokerAuthMode }>;
   integrationStatus: 'LIVE' | 'ARCHIVE' | 'READY';
   docsNote: string;
   fields: BrokerFieldSpec[];
 }
-
-export const SUPPORTED_BROKERS: SupportedConfigBroker[] = [
-  'LONGPORT',
-  'TIGER',
-  'HSTONG',
-  'IBKR',
-  'USMART',
-];
 
 export const BROKER_CATALOG: BrokerCatalogItem[] = [
   {
@@ -125,50 +119,51 @@ export const BROKER_CATALOG: BrokerCatalogItem[] = [
       },
     ],
   },
-  // {
-  //   broker: 'HSTONG',
-  //   name: '华盛证券 (Valuable Capital)',
-  //   subtitle: '支持官方年度 Excel 对账单归档导入（销户可用）及本地 Gateway 桥接',
-  //   defaultAuthMode: 'EXCEL_IMPORT',
-  //   supportedAuthModes: [
-  //     { label: '官方对账单归档导入', value: 'EXCEL_IMPORT' },
-  //     { label: '本地 OpenAPI Gateway', value: 'OPENAPI' },
-  //   ],
-  //   integrationStatus: 'ARCHIVE',
-  //   docsNote:
-  //     '已销户或未开 OpenAPI 时推荐使用「官方对账单归档导入」，填入存放年度 Excel 的本地目录路径即可一键幂等重算。',
-  //   fields: [
-  //     {
-  //       key: 'excelDir',
-  //       label: '官方年度对账单目录路径',
-  //       secret: false,
-  //       required: false,
-  //       placeholder: '/Users/qiuyun/Desktop/2026-trade/apps/trade-backend/data/hstong-statements',
-  //       hint: '用于离线导入华盛 2025/2026 年度交易、资金流水与资产表',
-  //     },
-  //     {
-  //       key: 'account',
-  //       label: '华盛账号（OpenAPI 模式）',
-  //       secret: false,
-  //       required: false,
-  //       placeholder: '仅启用本地 Gateway 时填写',
-  //     },
-  //     {
-  //       key: 'password',
-  //       label: '交易密码 / Token（OpenAPI 模式）',
-  //       secret: true,
-  //       required: false,
-  //       placeholder: '留空保留原值',
-  //     },
-  //     {
-  //       key: 'gatewayPort',
-  //       label: '本地 Gateway 端口',
-  //       secret: false,
-  //       required: false,
-  //       placeholder: '默认 11111',
-  //     },
-  //   ],
-  // },
+  {
+    broker: 'HSTONG',
+    hiddenInUi: true,
+    name: '华盛证券 (Valuable Capital)',
+    subtitle: '支持官方年度 Excel 对账单归档导入（销户可用）及本地 Gateway 桥接',
+    defaultAuthMode: 'EXCEL_IMPORT',
+    supportedAuthModes: [
+      { label: '官方对账单归档导入', value: 'EXCEL_IMPORT' },
+      { label: '本地 OpenAPI Gateway', value: 'OPENAPI' },
+    ],
+    integrationStatus: 'ARCHIVE',
+    docsNote:
+      '已销户或未开 OpenAPI 时推荐使用「官方对账单归档导入」，填入存放年度 Excel 的本地目录路径即可一键幂等重算。',
+    fields: [
+      {
+        key: 'excelDir',
+        label: '官方年度对账单目录路径',
+        secret: false,
+        required: false,
+        placeholder: 'data/hstong-statements',
+        hint: '用于离线导入华盛 2025/2026 年度交易、资金流水与资产表',
+      },
+      {
+        key: 'account',
+        label: '华盛账号（OpenAPI 模式）',
+        secret: false,
+        required: false,
+        placeholder: '仅启用本地 Gateway 时填写',
+      },
+      {
+        key: 'password',
+        label: '交易密码 / Token（OpenAPI 模式）',
+        secret: true,
+        required: false,
+        placeholder: '留空保留原值',
+      },
+      {
+        key: 'gatewayPort',
+        label: '本地 Gateway 端口',
+        secret: false,
+        required: false,
+        placeholder: '默认 11111',
+      },
+    ],
+  },
   {
     broker: 'IBKR',
     name: '盈透证券 (Interactive Brokers)',
@@ -203,7 +198,34 @@ export const BROKER_CATALOG: BrokerCatalogItem[] = [
       },
     ],
   },
+  {
+    broker: 'USMART',
+    hiddenInUi: true,
+    name: '盈立证券 (uSMART)',
+    subtitle: '资金账号与对账单归档配置',
+    defaultAuthMode: 'EXCEL_IMPORT',
+    supportedAuthModes: [
+      { label: '对账单归档', value: 'EXCEL_IMPORT' },
+      { label: 'OpenAPI', value: 'OPENAPI' },
+    ],
+    integrationStatus: 'READY',
+    docsNote: '仅保存配置，暂不支持在线同步。',
+    fields: [
+      { key: 'accountId', label: '资金账号', secret: false },
+      { key: 'statementDir', label: '对账单目录路径', secret: false },
+      { key: 'apiToken', label: 'API Token', secret: true },
+    ],
+  },
 ];
+
+export const SUPPORTED_BROKERS = BROKER_CATALOG.map(({ broker }) => broker);
+
+export function getBrokerSpec(raw: string): BrokerCatalogItem {
+  const key = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  const spec = BROKER_CATALOG.find(({ broker }) => broker === key);
+  if (!spec) throw new BadRequestException(`不支持的券商代码: ${raw}`);
+  return spec;
+}
 
 @Injectable()
 export class BrokerConfigService implements OnModuleInit {
@@ -271,9 +293,9 @@ export class BrokerConfigService implements OnModuleInit {
     const parts = blob.split(':');
     if (parts.length !== 3) return {};
     try {
-      const iv = Buffer.from(parts[0]!, 'hex');
-      const tag = Buffer.from(parts[1]!, 'hex');
-      const data = Buffer.from(parts[2]!, 'hex');
+      const iv = Buffer.from(parts[0], 'hex');
+      const tag = Buffer.from(parts[1], 'hex');
+      const data = Buffer.from(parts[2], 'hex');
       const decipher = createDecipheriv('aes-256-gcm', this.getEncryptionKey(), iv);
       decipher.setAuthTag(tag);
       const decrypted = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
@@ -424,9 +446,9 @@ export class BrokerConfigService implements OnModuleInit {
     authMode: BrokerAuthMode;
     values: Record<string, string>;
   } {
-    const spec = BROKER_CATALOG.find((b) => b.broker === broker)!;
-    const cached = this.memoryCache.get(broker);
-    const envVals = this.readEnvFallback(broker);
+    const spec = getBrokerSpec(broker);
+    const cached = this.memoryCache.get(spec.broker);
+    const envVals = this.readEnvFallback(spec.broker);
 
     if (cached) {
       const merged: Record<string, string> = {};
@@ -466,7 +488,7 @@ export class BrokerConfigService implements OnModuleInit {
     try {
       const parts = token.split('.');
       if (parts.length < 2) return null;
-      const payloadB64 = parts[1]!.replace(/-/g, '+').replace(/_/g, '/');
+      const payloadB64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
       const json = JSON.parse(Buffer.from(payloadB64, 'base64').toString('utf8'));
       if (typeof json.exp === 'number' && json.exp > 0) {
         return new Date(json.exp * 1000).toISOString();
@@ -477,76 +499,84 @@ export class BrokerConfigService implements OnModuleInit {
     return null;
   }
 
-  private normalizeBrokerKey(raw: string): SupportedConfigBroker {
-    const upper = (raw || '').trim().toUpperCase() as SupportedConfigBroker;
-    if (!SUPPORTED_BROKERS.includes(upper)) {
-      throw new BadRequestException(`不支持的券商代码: ${raw}`);
-    }
-    return upper;
-  }
-
   async listSafeConfigs() {
     const dbRows = await this.repo.find();
     const dbMap = new Map(dbRows.map((r) => [r.broker, r]));
 
-    return BROKER_CATALOG.map((spec) => {
-      const resolved = this.getResolvedCredentials(spec.broker);
-      const dbRow = dbMap.get(spec.broker);
+    return BROKER_CATALOG.filter((spec) => !spec.hiddenInUi).map((spec) =>
+      this.safeConfig(spec, dbMap.get(spec.broker)),
+    );
+  }
 
-      const fields = spec.fields.map((f) => {
-        const rawVal = resolved.values[f.key] || '';
-        return {
-          ...f,
-          hasValue: Boolean(rawVal),
-          maskedValue: this.maskValue(rawVal, f.secret),
-          // Non-secret fields can be prefilled cleanly in the edit form
-          plainValue: f.secret ? undefined : rawVal,
-        };
-      });
+  private metadata(row?: BrokerConfigEntity | null): Record<string, unknown> {
+    try {
+      return JSON.parse(row?.metaJson || '{}') ?? {};
+    } catch {
+      return {};
+    }
+  }
 
-      const requiredMissing = fields.filter((f) => f.required && !f.hasValue).map((f) => f.label);
-
-      const configured =
-        spec.broker === 'HSTONG'
-          ? Boolean(
-              (resolved.values.excelDir && existsSync(resolved.values.excelDir)) ||
-                (resolved.values.account && resolved.values.password),
-            )
-          : spec.broker === 'USMART'
-          ? Boolean(
-              resolved.values.accountId || resolved.values.statementDir || resolved.values.apiToken,
-            )
-          : requiredMissing.length === 0;
-
-      const tokenExpiresAt =
-        spec.broker === 'LONGPORT' ? this.extractJwtExpiryIso(resolved.values.accessToken) : null;
-      const subTokenExpiresAt =
-        spec.broker === 'LONGPORT'
-          ? this.extractJwtExpiryIso(resolved.values.subAccessToken)
-          : null;
-
+  private safeConfig(spec: BrokerCatalogItem, dbRow?: BrokerConfigEntity) {
+    const resolved = this.getResolvedCredentials(spec.broker);
+    const fields = spec.fields.map((f) => {
+      const rawVal = resolved.values[f.key] || '';
       return {
-        broker: spec.broker,
-        name: spec.name,
-        subtitle: spec.subtitle,
-        integrationStatus: spec.integrationStatus,
-        docsNote: spec.docsNote,
-        supportedAuthModes: spec.supportedAuthModes,
-        authMode: resolved.authMode,
-        enabled: resolved.enabled,
-        source: resolved.source,
-        storedInDb: Boolean(dbRow),
-        configured,
-        requiredMissing,
-        tokenExpiresAt,
-        subTokenExpiresAt,
-        lastTestedAt: dbRow?.lastTestedAt ?? null,
-        lastTestOk: dbRow?.lastTestOk ?? null,
-        lastTestMessage: dbRow?.lastTestMessage ?? '',
-        updatedAt: dbRow?.updatedAt ?? null,
-        fields,
+        ...f,
+        hasValue: Boolean(rawVal),
+        maskedValue: this.maskValue(rawVal, f.secret),
+        // Non-secret fields can be prefilled cleanly in the edit form
+        plainValue: f.secret ? undefined : rawVal,
       };
     });
+
+    const requiredMissing = fields.filter((f) => f.required && !f.hasValue).map((f) => f.label);
+
+    const configured =
+      spec.broker === 'HSTONG'
+        ? Boolean(
+            (resolved.values.excelDir && existsSync(resolved.values.excelDir)) ||
+              (resolved.values.account && resolved.values.password),
+          )
+        : spec.broker === 'USMART'
+        ? Boolean(
+            resolved.values.accountId || resolved.values.statementDir || resolved.values.apiToken,
+          )
+        : requiredMissing.length === 0;
+
+    const tokenExpiresAt =
+      spec.broker === 'LONGPORT' ? this.extractJwtExpiryIso(resolved.values.accessToken) : null;
+    const subTokenExpiresAt =
+      spec.broker === 'LONGPORT'
+        ? this.extractJwtExpiryIso(resolved.values.subAccessToken)
+        : null;
+
+    return {
+      broker: spec.broker,
+      name: spec.name,
+      subtitle: spec.subtitle,
+      integrationStatus: spec.integrationStatus,
+      docsNote: spec.docsNote,
+      supportedAuthModes: spec.supportedAuthModes,
+      authMode: resolved.authMode,
+      enabled: resolved.enabled,
+      source: resolved.source,
+      storedInDb: Boolean(dbRow),
+      configured,
+      requiredMissing,
+      tokenExpiresAt,
+      subTokenExpiresAt,
+      // 旧记录只有检测时间由 Node 按本地墙钟写入，读取时还原其原有时刻；
+      // 下次实际检测时才切换此字段，不在启动时批量修改历史数据。
+      lastTestedAt: dbRow?.lastTestedAt
+        ? this.metadata(dbRow).testedAtUtc
+          ? dbRow.lastTestedAt
+          : utcTimestamp.to(dbRow.lastTestedAt)
+        : null,
+      lastTestOk: dbRow?.lastTestOk ?? null,
+      lastTestMessage: dbRow?.lastTestMessage ?? '',
+      updatedAt: dbRow?.updatedAt ?? null,
+      fields,
+    };
   }
 
   async saveConfig(
@@ -557,8 +587,11 @@ export class BrokerConfigService implements OnModuleInit {
       values?: Record<string, string>;
     },
   ) {
-    const broker = this.normalizeBrokerKey(brokerParam);
-    const spec = BROKER_CATALOG.find((b) => b.broker === broker)!;
+    const spec = getBrokerSpec(brokerParam);
+    const { broker } = spec;
+    if (payload.authMode && !spec.supportedAuthModes.some((m) => m.value === payload.authMode)) {
+      throw new BadRequestException('不支持的授权方式');
+    }
     const existingRow = await this.repo.findOne({ where: { broker } });
     const existingValues = existingRow
       ? this.decryptPayload(existingRow.encryptedPayload)
@@ -595,22 +628,27 @@ export class BrokerConfigService implements OnModuleInit {
     const configuredKeys = Object.entries(merged)
       .filter(([, v]) => Boolean(v))
       .map(([k]) => k);
-    const metaJson = JSON.stringify({ configuredKeys });
+    const metaJson = JSON.stringify({ ...this.metadata(existingRow), configuredKeys });
+    const now = new Date();
 
+    let saved: BrokerConfigEntity;
     if (existingRow) {
+      existingRow.updatedAt = now;
       existingRow.authMode = authMode;
       existingRow.enabled = enabled;
       existingRow.encryptedPayload = encryptedPayload;
       existingRow.metaJson = metaJson;
-      await this.repo.save(existingRow);
+      saved = await this.repo.save(existingRow);
     } else {
-      await this.repo.save(
+      saved = await this.repo.save(
         this.repo.create({
           broker,
           authMode,
           enabled,
           encryptedPayload,
           metaJson,
+          createdAt: now,
+          updatedAt: now,
           lastTestedAt: null,
           lastTestOk: null,
           lastTestMessage: '',
@@ -624,12 +662,11 @@ export class BrokerConfigService implements OnModuleInit {
       `Saved encrypted broker config for ${broker} (${configuredKeys.length} field(s))`,
     );
 
-    const all = await this.listSafeConfigs();
-    return all.find((x) => x.broker === broker);
+    return this.safeConfig(spec, saved);
   }
 
   async importFromEnv(brokerParam: string) {
-    const broker = this.normalizeBrokerKey(brokerParam);
+    const { broker } = getBrokerSpec(brokerParam);
     const envVals = this.readEnvFallback(broker);
     const hasAny = Object.values(envVals).some(Boolean);
     if (!hasAny) {
@@ -639,7 +676,7 @@ export class BrokerConfigService implements OnModuleInit {
   }
 
   async deleteConfig(brokerParam: string) {
-    const broker = this.normalizeBrokerKey(brokerParam);
+    const { broker } = getBrokerSpec(brokerParam);
     await this.repo.delete({ broker });
     await this.reloadCache();
     this.notifyChanged(broker);
@@ -648,11 +685,15 @@ export class BrokerConfigService implements OnModuleInit {
 
   async recordTestResult(broker: SupportedConfigBroker, ok: boolean, message: string) {
     const existing = await this.repo.findOne({ where: { broker } });
+    const testedAt = new Date();
     if (existing) {
-      existing.lastTestedAt = new Date();
+      existing.lastTestedAt = testedAt;
+      existing.updatedAt = testedAt;
+      existing.metaJson = JSON.stringify({ ...this.metadata(existing), testedAtUtc: true });
       existing.lastTestOk = ok;
       existing.lastTestMessage = message;
       await this.repo.save(existing);
     }
+    return testedAt;
   }
 }

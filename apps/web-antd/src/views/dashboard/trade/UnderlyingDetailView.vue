@@ -8,13 +8,17 @@ import { Button, Segmented, Spin, Table, Tag } from 'ant-design-vue';
 import { formatTime } from '#/utils/trade-format';
 
 import {
+  brokerName,
   cashEventMeta,
+  contractKey,
   formatMoney,
   formatOptionSymbol,
   formatPrice,
   formatSignedMoney,
   formatSignedPercent,
+  hasExitComparison,
   instrumentTagMeta,
+  orderKey,
   pnlClass,
 } from './config';
 import HindsightReviewCard from './HindsightReviewCard.vue';
@@ -22,6 +26,7 @@ import HindsightReviewCard from './HindsightReviewCard.vue';
 const props = defineProps<{
   detail: null | UnderlyingDetailResponse;
   loading?: boolean;
+  showBroker: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -59,28 +64,110 @@ const filteredOrders = computed(() => {
 });
 
 const contractColumns = [
-  { dataIndex: 'symbol', key: 'symbol', title: '合约 / 标的', width: 240 },
-  { dataIndex: 'instrumentType', key: 'instrumentType', title: '品类', width: 90 },
-  { align: 'right' as const, dataIndex: 'orderCount', key: 'orderCount', title: '成交笔数', width: 90 },
-  { align: 'right' as const, dataIndex: 'buyAmount', key: 'buyAmount', title: '累计买入', width: 130 },
-  { align: 'right' as const, dataIndex: 'sellAmount', key: 'sellAmount', title: '累计卖出', width: 130 },
-  { align: 'right' as const, dataIndex: 'corpActionProceeds', key: 'corpActionProceeds', title: '爆证/合股回收', width: 130 },
-  { align: 'right' as const, dataIndex: 'dividendNet', key: 'dividendNet', title: '净分红', width: 110 },
-  { align: 'right' as const, dataIndex: 'totalFee', key: 'totalFee', title: '手续费(含税)', width: 120 },
-  { align: 'right' as const, dataIndex: 'holdingQty', key: 'holdingQty', title: '当前持仓', width: 100 },
-  { align: 'right' as const, dataIndex: 'totalPnl', key: 'totalPnl', title: '净盈亏', width: 130 },
+  { dataIndex: 'symbol', key: 'symbol', title: '合约 / 标的', width: 163 },
+  {
+    dataIndex: 'instrumentType',
+    key: 'instrumentType',
+    title: '品类',
+    width: 72,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'orderCount',
+    key: 'orderCount',
+    title: '笔数',
+    width: 51,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'buyAmount',
+    key: 'buyAmount',
+    title: '累计买入',
+    width: 110,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'sellAmount',
+    key: 'sellAmount',
+    title: '累计卖出',
+    width: 110,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'corpActionProceeds',
+    key: 'corpActionProceeds',
+    title: '爆证/合股回收',
+    width: 101,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'dividendNet',
+    key: 'dividendNet',
+    title: '净分红',
+    width: 82,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'totalFee',
+    key: 'totalFee',
+    title: '手续费(含税)',
+    width: 90,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'holdingQty',
+    key: 'holdingQty',
+    title: '当前持仓',
+    width: 68,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'totalPnl',
+    key: 'totalPnl',
+    title: '净盈亏',
+    width: 120,
+  },
 ];
 
 const orderColumns = [
-  { dataIndex: 'tradeTime', key: 'tradeTime', title: '成交时间', width: 175 },
-  { dataIndex: 'instrumentType', key: 'instrumentType', title: '类型', width: 85 },
-  { dataIndex: 'symbol', key: 'symbol', title: '合约 / 代码', width: 220 },
-  { dataIndex: 'side', key: 'side', title: '方向', width: 80 },
-  { align: 'right' as const, dataIndex: 'price', key: 'price', title: '成交价', width: 115 },
-  { align: 'right' as const, dataIndex: 'quantity', key: 'quantity', title: '数量/张数', width: 100 },
-  { align: 'right' as const, dataIndex: 'amount', key: 'amount', title: '成交金额', width: 130 },
-  { align: 'right' as const, dataIndex: 'feeTotal', key: 'feeTotal', title: '手续费', width: 100 },
-  { dataIndex: 'orderType', key: 'orderType', title: '订单类型', width: 110 },
+  { dataIndex: 'tradeTime', key: 'tradeTime', title: '成交时间', width: 154 },
+  {
+    dataIndex: 'instrumentType',
+    key: 'instrumentType',
+    title: '类型',
+    width: 75,
+  },
+  { dataIndex: 'symbol', key: 'symbol', title: '合约 / 代码', width: 190 },
+  { dataIndex: 'side', key: 'side', title: '方向', width: 63 },
+  {
+    align: 'right' as const,
+    dataIndex: 'price',
+    key: 'price',
+    title: '成交价',
+    width: 86,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'quantity',
+    key: 'quantity',
+    title: '数量/张数',
+    width: 82,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'amount',
+    key: 'amount',
+    title: '成交金额',
+    width: 120,
+  },
+  {
+    align: 'right' as const,
+    dataIndex: 'feeTotal',
+    key: 'feeTotal',
+    title: '手续费',
+    width: 88,
+  },
+  { dataIndex: 'orderType', key: 'orderType', title: '订单类型', width: 105 },
 ];
 </script>
 
@@ -103,7 +190,9 @@ const orderColumns = [
               <span class="text-base text-slate-500 dark:text-slate-400">
                 {{ detail.summary.displayName }}
               </span>
-              <Tag :color="detail.summary.market === 'US' ? 'geekblue' : 'orange'">
+              <Tag
+                :color="detail.summary.market === 'US' ? 'geekblue' : 'orange'"
+              >
                 {{ detail.summary.market === 'US' ? '美股' : '港股' }}
               </Tag>
               <Tag v-if="detail.summary.hasDerivatives" color="purple">
@@ -120,9 +209,7 @@ const orderColumns = [
               >
                 已清仓
               </Tag>
-              <Tag v-else color="processing">
-                持仓中
-              </Tag>
+              <Tag v-else color="processing"> 持仓中 </Tag>
             </div>
             <div
               class="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400"
@@ -134,21 +221,23 @@ const orderColumns = [
                   {{ detail.summary.currency }}
                 </strong>
               </span>
-              <span v-if="detail.summary.lastExitPrice">
-                末次卖出价：
-                <strong class="text-slate-700 dark:text-slate-300">
-                  {{ formatPrice(detail.summary.lastExitPrice) }}
-                </strong>
-              </span>
-              <Tag
-                v-if="detail.summary.postExitChangePct !== null"
-                :color="
-                  detail.summary.postExitChangePct >= 0 ? 'volcano' : 'green'
-                "
-                class="!m-0"
-              >
-                清仓后 {{ formatSignedPercent(detail.summary.postExitChangePct) }}
-              </Tag>
+              <template v-if="hasExitComparison(detail.summary)">
+                <span>
+                  末次卖出价：
+                  <strong class="text-slate-700 dark:text-slate-300">
+                    {{ formatPrice(detail.summary.lastExitPrice) }}
+                  </strong>
+                </span>
+                <Tag
+                  :color="
+                    detail.summary.postExitChangePct >= 0 ? 'volcano' : 'green'
+                  "
+                  class="!m-0"
+                >
+                  清仓后
+                  {{ formatSignedPercent(detail.summary.postExitChangePct) }}
+                </Tag>
+              </template>
             </div>
           </div>
         </div>
@@ -158,7 +247,7 @@ const orderColumns = [
             标的合计净盈亏
           </div>
           <div
-            class="text-3xl font-bold"
+            class="whitespace-nowrap text-3xl font-bold tabular-nums"
             :class="pnlClass(detail.summary.totalPnl)"
           >
             {{
@@ -172,13 +261,15 @@ const orderColumns = [
       </div>
 
       <!-- 5 宫格核心指标（持仓市值 / 累计入账 / 累计出账 / 费用合计 / 盈亏总计） -->
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div
+        class="grid grid-cols-2 gap-4 tabular-nums sm:grid-cols-3 xl:grid-cols-5 [&>div]:[container-type:inline-size]"
+      >
         <div
           class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
         >
           <div class="text-xs text-slate-500 dark:text-slate-400">持仓市值</div>
           <div
-            class="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold text-slate-900 dark:text-slate-100"
           >
             {{ formatMoney(totalMarketValue, detail.summary.currency) }}
           </div>
@@ -209,12 +300,17 @@ const orderColumns = [
           <div class="text-xs text-slate-500 dark:text-slate-400">
             累计入账金额（卖出）
           </div>
-          <div class="mt-1 text-xl font-bold text-rose-600 dark:text-rose-400">
+          <div
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold text-rose-600 dark:text-rose-400"
+          >
             {{ formatMoney(totalInflowAmount, detail.summary.currency) }}
           </div>
           <div class="mt-0.5 text-xs text-slate-400">
             <template v-if="totalExtraInflow > 0">
-              卖出 {{ formatMoney(detail.summary.sellAmount, detail.summary.currency) }}
+              卖出
+              {{
+                formatMoney(detail.summary.sellAmount, detail.summary.currency)
+              }}
               <span class="text-sky-600 dark:text-sky-400">
                 + 分红/回收
                 {{ formatMoney(totalExtraInflow, detail.summary.currency) }}
@@ -231,7 +327,7 @@ const orderColumns = [
             累计出账金额（买入）
           </div>
           <div
-            class="mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold text-emerald-600 dark:text-emerald-400"
           >
             {{ formatMoney(detail.summary.buyAmount, detail.summary.currency) }}
           </div>
@@ -247,7 +343,7 @@ const orderColumns = [
         >
           <div class="text-xs text-amber-700 dark:text-amber-300">费用合计</div>
           <div
-            class="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold text-amber-600 dark:text-amber-400"
           >
             {{ formatMoney(detail.summary.totalFee, detail.summary.currency) }}
           </div>
@@ -275,7 +371,7 @@ const orderColumns = [
         >
           <div class="text-xs text-slate-500 dark:text-slate-400">盈亏总计</div>
           <div
-            class="mt-1 text-xl font-bold"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold"
             :class="pnlClass(detail.summary.totalPnl)"
           >
             {{
@@ -287,7 +383,10 @@ const orderColumns = [
           </div>
           <div class="mt-0.5 text-xs text-slate-400">
             正股
-            <span :class="pnlClass(detail.summary.stockPnl)">
+            <span
+              class="whitespace-nowrap"
+              :class="pnlClass(detail.summary.stockPnl)"
+            >
               {{
                 formatSignedMoney(
                   detail.summary.stockPnl,
@@ -297,7 +396,10 @@ const orderColumns = [
             </span>
             <template v-if="detail.summary.hasDerivatives">
               · {{ detail.summary.market === 'HK' ? '牛熊证' : '期权' }}
-              <span :class="pnlClass(detail.summary.derivativePnl)">
+              <span
+                class="whitespace-nowrap"
+                :class="pnlClass(detail.summary.derivativePnl)"
+              >
                 {{
                   formatSignedMoney(
                     detail.summary.derivativePnl,
@@ -336,14 +438,19 @@ const orderColumns = [
           color="orange"
           class="!m-0"
         >
-          {{ fee.feeName }}: {{ formatMoney(fee.amount, fee.currency) }} ({{ fee.count }}笔)
+          {{ fee.feeName }}: {{ formatMoney(fee.amount, fee.currency) }} ({{
+            fee.count
+          }}笔)
         </Tag>
         <Tag
           v-if="detail.summary.shortInterest > 0"
           color="default"
           class="!m-0"
         >
-          做空融券利息(参考): {{ formatMoney(detail.summary.shortInterest, detail.summary.currency) }}
+          做空融券利息(参考):
+          {{
+            formatMoney(detail.summary.shortInterest, detail.summary.currency)
+          }}
         </Tag>
       </div>
 
@@ -352,6 +459,7 @@ const orderColumns = [
         v-if="detail.hindsightReview"
         :currency="detail.summary.currency"
         :review="detail.hindsightReview"
+        :show-broker="showBroker"
       />
 
       <!-- 合约拆解表（正股 + 期权/牛熊证逐合约核对） -->
@@ -359,7 +467,9 @@ const orderColumns = [
         class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
       >
         <div class="mb-3 flex items-center justify-between">
-          <div class="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <div
+            class="text-base font-semibold text-slate-900 dark:text-slate-100"
+          >
             正股与衍生品合约拆解（共 {{ detail.contracts.length }} 个合约）
           </div>
           <span class="text-xs text-slate-400">
@@ -370,15 +480,19 @@ const orderColumns = [
           :columns="contractColumns"
           :data-source="detail.contracts"
           :pagination="false"
-          :row-key="(r: any) => `${r.accountType || 'MAIN'}-${r.symbol}`"
-          :scroll="{ x: 1100, y: 480 }"
+          :row-key="contractKey"
+          :scroll="{ x: 'max-content', y: 480 }"
+          class="tabular-nums [&_.ant-table-cell]:!px-1.5 [&_.ant-table]:!text-[13px] [&_.ant-tag]:!mr-0"
           size="small"
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'symbol'">
               <div
-                class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
+                class="flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
               >
+                <Tag v-if="showBroker" class="!m-0" color="geekblue">
+                  {{ brokerName(record.broker) }}
+                </Tag>
                 <span>
                   {{
                     record.instrumentType === 'OPTION'
@@ -412,7 +526,9 @@ const orderColumns = [
                 v-if="record.corpActionProceeds !== 0"
                 class="font-medium text-sky-600"
               >
-                {{ formatSignedMoney(record.corpActionProceeds, record.currency) }}
+                {{
+                  formatSignedMoney(record.corpActionProceeds, record.currency)
+                }}
               </span>
               <span v-else class="text-slate-300">-</span>
             </template>
@@ -480,10 +596,7 @@ const orderColumns = [
                 {{ ev.description }}
               </span>
             </div>
-            <div
-              class="font-bold"
-              :class="pnlClass(Number(ev.amount))"
-            >
+            <div class="font-bold" :class="pnlClass(Number(ev.amount))">
               {{ formatSignedMoney(ev.amount, ev.currency) }}
             </div>
           </div>
@@ -495,9 +608,13 @@ const orderColumns = [
         class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
       >
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <div
+            class="text-base font-semibold text-slate-900 dark:text-slate-100"
+          >
             成交订单明细（{{ filteredOrders.length }} 笔）
-            <span class="ml-2 text-xs font-normal text-slate-400">时间按浏览器本地时区显示</span>
+            <span class="ml-2 text-xs font-normal text-slate-400">
+              时间按浏览器本地时区显示
+            </span>
           </div>
           <Segmented
             v-model:value="orderTypeFilter"
@@ -505,8 +622,7 @@ const orderColumns = [
               { label: '全部', value: 'ALL' },
               { label: '仅正股', value: 'STOCK' },
               {
-                label:
-                  detail.summary.market === 'HK' ? '仅牛熊证' : '仅期权',
+                label: detail.summary.market === 'HK' ? '仅牛熊证' : '仅期权',
                 value: 'DERIVATIVE',
               },
             ]"
@@ -517,8 +633,9 @@ const orderColumns = [
           :columns="orderColumns"
           :data-source="filteredOrders"
           :pagination="{ pageSize: 20, showSizeChanger: true }"
-          :scroll="{ x: 1050, y: 480 }"
-          row-key="orderId"
+          :scroll="{ x: 'max-content', y: 480 }"
+          class="tabular-nums [&_.ant-table-cell]:!px-1.5 [&_.ant-table]:!text-[13px] [&_.ant-tag]:!mr-0"
+          :row-key="orderKey"
           size="small"
         >
           <template #bodyCell="{ column, record }">
@@ -534,8 +651,11 @@ const orderColumns = [
             </template>
             <template v-else-if="column.key === 'symbol'">
               <div
-                class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
+                class="flex flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
               >
+                <Tag v-if="showBroker" class="!m-0" color="geekblue">
+                  {{ brokerName(record.broker) }}
+                </Tag>
                 <span>
                   {{
                     record.instrumentType === 'OPTION'

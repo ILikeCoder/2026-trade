@@ -9,11 +9,11 @@ export class QuoteController {
     @Query('symbol') symbol?: string,
     @Query('symbols') symbols?: string,
   ) {
-    if (symbols) {
+    if (typeof symbols === 'string' && symbols.trim()) {
       return this.quoteService.getQuotes(symbols.split(','));
     }
 
-    if (!symbol) {
+    if (typeof symbol !== 'string' || !symbol.trim()) {
       throw new BadRequestException('symbol or symbols is required');
     }
 

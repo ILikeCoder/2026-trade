@@ -1,10 +1,21 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { IsIn, IsOptional } from 'class-validator';
 import { normalizeBroker } from '../trade-order/entities/trade-order.entity';
 import { SyncHistoryDto } from './dto/sync-history.dto';
 import { HstongSyncService } from './hstong-sync.service';
 import { IbkrSyncService } from './ibkr-sync.service';
 import { SyncService } from './sync.service';
 import { TigerSyncService } from './tiger-sync.service';
+
+class ReconcileDto {
+  @IsOptional()
+  @IsIn(['LONGPORT', 'TIGER', 'HSTONG', 'IBKR'])
+  broker?: string;
+
+  @IsOptional()
+  @IsIn(['MAIN', 'SUB'])
+  account?: 'MAIN' | 'SUB';
+}
 
 @Controller('sync')
 export class SyncController {
@@ -73,20 +84,13 @@ export class SyncController {
   }
 
   @Get('cash-events')
-  async repairAndSyncCashEvents(
-    @Query('account') account?: 'MAIN' | 'SUB' | 'ALL',
-  ) {
-    return this.syncService.repairHistoricalOrdersAndSyncCashEvents(
-      account ?? 'ALL',
-    );
+  async repairAndSyncCashEvents(@Query('account') account?: 'MAIN' | 'SUB' | 'ALL') {
+    return this.syncService.repairHistoricalOrdersAndSyncCashEvents(account ?? 'ALL');
   }
 
   @Get('reconcile')
-  async reconcile(
-    @Query('broker') brokerParam?: string,
-    @Query('account') account?: 'MAIN' | 'SUB',
-  ) {
-    const broker = normalizeBroker(brokerParam);
+  async reconcile(@Query() query: ReconcileDto) {
+    const broker = normalizeBroker(query.broker);
     if (broker === 'TIGER') {
       return this.tigerSyncService.reconcilePositions();
     }
@@ -96,6 +100,6 @@ export class SyncController {
     if (broker === 'IBKR') {
       return this.ibkrSyncService.reconcilePositions();
     }
-    return this.syncService.reconcilePositions(account ?? 'MAIN');
+    return this.syncService.reconcilePositions(query.account ?? 'MAIN');
   }
 }

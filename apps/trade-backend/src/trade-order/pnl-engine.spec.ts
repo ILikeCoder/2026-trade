@@ -62,6 +62,43 @@ function makeCashEvent(partial: Partial<TradeCashEvent>): TradeCashEvent {
 }
 
 describe('pnl-engine & cashFlow precision', () => {
+  it('keeps broker identity and weights all open lots even if the first broker exited', () => {
+    const contracts = computeContractSummaries(
+      [
+        makeOrder({}),
+        makeOrder({ id: 2, side: 'SELL', quantity: -10 }),
+        makeOrder({ id: 3, broker: 'TIGER' }),
+        makeOrder({
+          id: 4,
+          broker: 'IBKR',
+          quantity: 20,
+          price: 70,
+          amount: 1400,
+        }),
+      ],
+      [
+        makeCashEvent({
+          broker: 'HSTONG',
+          symbol: 'TSLA.US',
+          underlyingSymbol: 'TSLA.US',
+        }),
+      ],
+      new Map([['TSLA.US', 120]]),
+    );
+    expect(contracts.map((c) => c.broker)).toEqual([
+      'LONGPORT',
+      'TIGER',
+      'IBKR',
+      'HSTONG',
+    ]);
+    expect(aggregateByUnderlying(contracts)[0]).toMatchObject({
+      holdingQty: 30,
+      holdingCost: 2400,
+      avgHoldingPrice: 80,
+      currentPrice: 120,
+    });
+  });
+
   it('fixes HWH 0.01 multi-fill precision and TSLA 439.055 half-up rounding', () => {
     const hwhBuyAmount = computeExactExecutionAmount(
       [

@@ -1,6 +1,14 @@
 import type { TradeCashEvent } from './entities/trade-cash-event.entity';
-import type { TradeOrder } from './entities/trade-order.entity';
-import type { ContractSummary, UnderlyingSummary } from './pnl-engine';
+import type {
+  AccountType,
+  BrokerType,
+  TradeOrder,
+} from './entities/trade-order.entity';
+import {
+  contractKey,
+  type ContractSummary,
+  type UnderlyingSummary,
+} from './pnl-engine';
 import { roundHalfUp } from '../sync/sync.utils';
 
 export type HindsightSeverity = 'critical' | 'warning' | 'positive' | 'info';
@@ -8,8 +16,9 @@ export type HindsightGrade = 'S' | 'A' | 'B' | 'C' | 'D';
 
 export interface HindsightCampaign {
   roundIndex: number;
+  broker: BrokerType;
   symbol: string;
-  accountType: 'MAIN' | 'SUB';
+  accountType: AccountType;
   instrumentType: 'STOCK' | 'OPTION' | 'CBBC';
   direction: 'LONG' | 'SHORT';
   status: 'CLOSED' | 'OPEN';
@@ -122,19 +131,20 @@ export function buildRoundTripCampaigns(
       a.id - b.id,
   );
 
-  const stockOrdersByGroup = new Map<string, TradeOrder[]>();
+  const ordersByGroup = new Map<string, TradeOrder[]>();
   for (const o of ascOrders) {
-    if ((o.instrumentType ?? 'STOCK') !== 'STOCK') continue;
-    const key = `${o.accountType || 'MAIN'}::${o.symbol}`;
-    const list = stockOrdersByGroup.get(key) ?? [];
+    const key = contractKey(o);
+    const list = ordersByGroup.get(key) ?? [];
     list.push(o);
-    stockOrdersByGroup.set(key, list);
+    ordersByGroup.set(key, list);
   }
 
   const splitEventsByGroup = new Map<string, TradeCashEvent[]>();
+  const knockoutKeys = new Set<string>();
   for (const ev of cashEvents) {
+    const key = contractKey(ev);
+    if (ev.eventType === 'CBBC_SETTLEMENT') knockoutKeys.add(key);
     if (ev.closeRemainingPosition || ev.eventType === 'SPLIT_RESIDUAL') {
-      const key = `${ev.accountType || 'MAIN'}::${ev.symbol}`;
       const list = splitEventsByGroup.get(key) ?? [];
       list.push(ev);
       splitEventsByGroup.set(key, list);
@@ -144,8 +154,13 @@ export function buildRoundTripCampaigns(
   const campaigns: HindsightCampaign[] = [];
 
   // 1. 正股逐轮战役回放
-  for (const [groupKey, groupOrders] of stockOrdersByGroup.entries()) {
-    const [accRaw, sym] = groupKey.split('::') as ['MAIN' | 'SUB', string];
+  for (const [groupKey, groupOrders] of ordersByGroup.entries()) {
+    if ((groupOrders[0].instrumentType ?? 'STOCK') !== 'STOCK') continue;
+    const [broker, accRaw, sym] = groupKey.split('::') as [
+      BrokerType,
+      AccountType,
+      string,
+    ];
     const splitEvs = splitEventsByGroup.get(groupKey) ?? [];
 
     let cur: {
@@ -214,6 +229,7 @@ export function buildRoundTripCampaigns(
 
       campaigns.push({
         roundIndex: 0,
+        broker,
         symbol: sym,
         accountType: accRaw,
         instrumentType: 'STOCK',
@@ -361,11 +377,8 @@ export function buildRoundTripCampaigns(
   // 2. 衍生品合约战役（每个期权 / 牛熊证合约作为一轮独立衍生品博弈）
   for (const c of contracts) {
     if (c.instrumentType === 'STOCK') continue;
-    const cOrders = ascOrders.filter(
-      (o) =>
-        o.symbol === c.symbol &&
-        (o.accountType || 'MAIN') === (c.accountType || 'MAIN'),
-    );
+    const key = contractKey(c);
+    const cOrders = ordersByGroup.get(key) ?? [];
     const startT = cOrders[0] ? new Date(cOrders[0].tradeTime) : new Date();
     const endT =
       cOrders.length > 0
@@ -376,9 +389,7 @@ export function buildRoundTripCampaigns(
     const tags: string[] = [
       c.instrumentType === 'CBBC' ? '港股牛熊证' : '美股期权',
     ];
-    const hasKnockout = cashEvents.some(
-      (e) => e.symbol === c.symbol && e.eventType === 'CBBC_SETTLEMENT',
-    );
+    const hasKnockout = knockoutKeys.has(key);
     const hasNonExercise = cOrders.some((o) => o.orderTag === 'NonExercise');
     if (hasKnockout) tags.push('打靶爆证强赎');
     if (hasNonExercise || (isClosed && c.sellAmount === 0 && c.totalPnl < 0)) {
@@ -400,6 +411,7 @@ export function buildRoundTripCampaigns(
 
     campaigns.push({
       roundIndex: 0,
+      broker: c.broker || 'LONGPORT',
       symbol: c.symbol,
       accountType: c.accountType || 'MAIN',
       instrumentType: c.instrumentType,
@@ -565,7 +577,7 @@ export function buildHindsightReview(
         id: 'WHATIF_NO_DERIVATIVES',
         title: `如果当时只做正股、完全不碰${derivTypeLabel}`,
         actualPnl: summary.totalPnl,
-        simulatedPnl: roundHalfUp(summary.stockPnl + summary.dividendNet, 2),
+        simulatedPnl: roundHalfUp(summary.stockPnl, 2),
         deltaAmount: roundHalfUp(Math.abs(summary.derivativePnl), 2),
         description: `砍掉全部 ${derivCampaigns.length} 个${derivTypeLabel}合约后，这只标的最终盈亏将从 ${fmtSignedMoney(summary.totalPnl, cur)} 变为 ${fmtSignedMoney(roundHalfUp(summary.stockPnl, 2), cur)}，直接少亏 ${fmtMoney(Math.abs(summary.derivativePnl), cur)}。`,
       });

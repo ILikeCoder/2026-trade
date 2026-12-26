@@ -20,12 +20,9 @@ import { Page } from '@vben/common-ui';
 
 import {
   Button,
-  DatePicker,
-  InputNumber,
   message,
   Modal,
   Segmented,
-  Select,
   Spin,
   Table,
   Tabs,
@@ -46,21 +43,25 @@ import {
   syncHistory,
 } from './api';
 import {
+  brokerName,
+  contractKey,
   formatMoney,
   formatOptionSymbol,
   formatPrice,
   formatSignedMoney,
   formatSignedPercent,
+  hasExitComparison,
   instrumentTagMeta,
+  orderKey,
   pnlClass,
 } from './config';
 import FundingPanel from './FundingPanel.vue';
 import InterestPanel from './InterestPanel.vue';
 import OverviewPanel from './OverviewPanel.vue';
+import TradeFilterBar from './TradeFilterBar.vue';
 import UnderlyingDetailView from './UnderlyingDetailView.vue';
 import UnderlyingPokerDeck from './UnderlyingPokerDeck.vue';
 
-const { RangePicker } = DatePicker;
 const { TabPane } = Tabs;
 
 /* =======================
@@ -74,17 +75,13 @@ const currentBrokerStatus = computed(() =>
     ? null
     : (brokersStatus.value?.[activeBroker.value] ?? null),
 );
-const effectiveAccountParam = computed<AccountMode>(() =>
-  activeBroker.value === 'ALL'
-    ? 'COMBINED'
-    : activeBroker.value === 'LONGPORT'
-      ? accountMode.value
-      : 'MAIN',
-);
-const activeMarket = ref<MarketFilter>('ALL');
+const effectiveAccountParam = computed<AccountMode>(() => {
+  if (activeBroker.value === 'ALL') return 'COMBINED';
+  return activeBroker.value === 'LONGPORT' ? accountMode.value : 'MAIN';
+});
+const activeMarket = ref<MarketFilter>('HK');
 const selectedUnderlying = ref<string | undefined>(undefined);
 const dateRange = ref<[string, string] | undefined>(undefined);
-const quickRange = ref<'2025' | '2026' | 'ALL' | 'CUSTOM'>('ALL');
 const usdToHkd = ref<number>(7.78);
 const expandedUnderlyingKeys = ref<string[]>([]);
 
@@ -96,8 +93,8 @@ const underlyingQuickFilter = ref<
 >('ALL');
 const VIEW_MODE_KEY = 'trade_underlyings_view_mode';
 const underlyingViewMode = ref<'POKER' | 'TABLE'>(
-  (typeof window !== 'undefined' &&
-    window.localStorage.getItem(VIEW_MODE_KEY) === 'TABLE')
+  typeof window !== 'undefined' &&
+    window.localStorage.getItem(VIEW_MODE_KEY) === 'TABLE'
     ? 'TABLE'
     : 'POKER',
 );
@@ -122,14 +119,14 @@ const reconcileLoading = ref(false);
 const overview = ref<null | TradeOverviewResponse>(null);
 const fundingData = ref<FundingResponse | null>(null);
 const interestData = ref<InterestResponse | null>(null);
-const underlyingsData = ref<UnderlyingsResponse>({
+const emptyUnderlyings: UnderlyingsResponse = {
   items: [],
   lossCount: 0,
   total: 0,
   winCount: 0,
   winRate: 0,
-});
-const allUnderlyingsForSelect = ref<UnderlyingSummary[]>([]);
+};
+const underlyingsData = ref<UnderlyingsResponse>(emptyUnderlyings);
 const underlyingDetail = ref<null | UnderlyingDetailResponse>(null);
 const reconcileResult = ref<null | ReconcileResponse>(null);
 const reconcileModalOpen = ref(false);
@@ -148,21 +145,12 @@ const endAtParam = computed(() => dateRange.value?.[1]);
 /* =======================
  * 下拉选项（支持代码 / 名称搜索）
  * ======================= */
-const underlyingSelectOptions = computed(() => {
-  const source =
-    activeMarket.value === 'ALL'
-      ? allUnderlyingsForSelect.value
-      : allUnderlyingsForSelect.value.filter(
-          (u) => u.market === activeMarket.value,
-        );
-
-  return source.map((u) => {
-    return {
-      label: `${u.underlyingSymbol} · ${u.displayName}`,
-      value: u.underlyingSymbol,
-    };
-  });
-});
+const underlyingSelectOptions = computed(() =>
+  underlyingsData.value.items.map((u) => ({
+    label: `${u.underlyingSymbol} · ${u.displayName}`,
+    value: u.underlyingSymbol,
+  })),
+);
 
 /* =======================
  * 标的列表二次筛选
@@ -199,18 +187,22 @@ async function loadBrokersStatus() {
   }
 }
 
+let overviewRequest = 0;
+
 async function loadOverview() {
+  const request = ++overviewRequest;
   loadingOverview.value = true;
   try {
-    overview.value = await getTradeOverview({
+    const res = await getTradeOverview({
       account: effectiveAccountParam.value,
       broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       usdToHkd: usdToHkd.value,
     });
+    if (request === overviewRequest) overview.value = res;
   } finally {
-    loadingOverview.value = false;
+    if (request === overviewRequest) loadingOverview.value = false;
   }
 }
 
@@ -243,7 +235,11 @@ async function loadInterest() {
   }
 }
 
+// 标的列表和搜索选项共享当前市场的请求，切换筛选时只接收最后一次响应。
+let underlyingsRequest = 0;
+
 async function loadUnderlyings() {
+  const request = ++underlyingsRequest;
   loadingUnderlyings.value = true;
   try {
     const res = await getTradeUnderlyings({
@@ -253,40 +249,32 @@ async function loadUnderlyings() {
       market: activeMarket.value,
       startAt: startAtParam.value,
     });
-    underlyingsData.value = res;
-    if (activeMarket.value === 'ALL') {
-      allUnderlyingsForSelect.value = res.items;
-    } else {
-      const allRes = await getTradeUnderlyings({
-        account: effectiveAccountParam.value,
-        broker: activeBroker.value,
-        endAt: endAtParam.value,
-        market: 'ALL',
-        startAt: startAtParam.value,
-      });
-      allUnderlyingsForSelect.value = allRes.items;
-    }
+    if (request === underlyingsRequest) underlyingsData.value = res;
   } finally {
-    loadingUnderlyings.value = false;
+    if (request === underlyingsRequest) loadingUnderlyings.value = false;
   }
 }
 
 async function loadDetail(symbol: string) {
   loadingDetail.value = true;
   try {
-    underlyingDetail.value = await getUnderlyingDetail({
+    const detail = await getUnderlyingDetail({
       account: effectiveAccountParam.value,
       broker: activeBroker.value,
       endAt: endAtParam.value,
       startAt: startAtParam.value,
       underlyingSymbol: symbol,
     });
+    if (selectedUnderlying.value === symbol) underlyingDetail.value = detail;
   } finally {
     loadingDetail.value = false;
   }
 }
 
+let ordersRequest = 0;
+
 async function loadOrders() {
+  const request = ++ordersRequest;
   loadingOrders.value = true;
   try {
     const res = await getTradeOrders({
@@ -304,10 +292,11 @@ async function loadOrders() {
         ordersSideFilter.value === 'ALL' ? undefined : ordersSideFilter.value,
       startAt: startAtParam.value,
     });
+    if (request !== ordersRequest) return;
     ordersList.value = res.items;
     ordersTotal.value = res.total;
   } finally {
-    loadingOrders.value = false;
+    if (request === ordersRequest) loadingOrders.value = false;
   }
 }
 
@@ -339,37 +328,6 @@ async function refreshAll() {
 /* =======================
  * 交互操作
  * ======================= */
-function handleQuickRangeChange(val: any) {
-  switch (val) {
-    case '2025': {
-      dateRange.value = ['2025-01-01', '2025-12-31'];
-
-      break;
-    }
-    case '2026': {
-      dateRange.value = ['2026-01-01', '2026-12-31'];
-
-      break;
-    }
-    case 'ALL': {
-      dateRange.value = undefined;
-
-      break;
-    }
-    // No default
-  }
-}
-
-function handleDatePickerChange(val: any) {
-  if (!val || val.length !== 2) {
-    quickRange.value = 'ALL';
-    dateRange.value = undefined;
-  } else {
-    quickRange.value = 'CUSTOM';
-    dateRange.value = [val[0], val[1]];
-  }
-}
-
 function openUnderlying(symbol: string) {
   selectedUnderlying.value = symbol;
 }
@@ -383,14 +341,9 @@ async function handleSync() {
   if (activeBroker.value === 'ALL') return;
   syncLoading.value = true;
   try {
-    const syncAccount =
-      activeBroker.value !== 'LONGPORT'
-        ? 'MAIN'
-        : accountMode.value === 'COMBINED'
-          ? 'ALL'
-          : accountMode.value;
+    const account = effectiveAccountParam.value;
     const res = await syncHistory({
-      account: syncAccount,
+      account: account === 'COMBINED' ? 'ALL' : account,
       broker: activeBroker.value,
       market: activeMarket.value,
       mode: 'incremental',
@@ -429,8 +382,8 @@ const underlyingColumns = [
     dataIndex: 'underlyingSymbol',
     fixed: 'left' as const,
     key: 'underlyingSymbol',
-    title: '标的（含衍生品归属）',
-    width: 240,
+    title: '标的 / 衍生品',
+    width: 146,
   },
   {
     align: 'right' as const,
@@ -438,8 +391,8 @@ const underlyingColumns = [
     key: 'orderCount',
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.orderCount - b.orderCount,
-    title: '成交笔数',
-    width: 110,
+    title: '笔数',
+    width: 72,
   },
   {
     align: 'right' as const,
@@ -448,7 +401,7 @@ const underlyingColumns = [
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.stockPnl - b.stockPnl,
     title: '正股盈亏',
-    width: 135,
+    width: 113,
   },
   {
     align: 'right' as const,
@@ -457,7 +410,7 @@ const underlyingColumns = [
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.derivativePnl - b.derivativePnl,
     title: '衍生品盈亏',
-    width: 135,
+    width: 113,
   },
   {
     align: 'right' as const,
@@ -466,7 +419,7 @@ const underlyingColumns = [
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.dividendNet - b.dividendNet,
     title: '分红净额',
-    width: 115,
+    width: 84,
   },
   {
     align: 'right' as const,
@@ -475,7 +428,7 @@ const underlyingColumns = [
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.totalFee - b.totalFee,
     title: '累计费用',
-    width: 115,
+    width: 92,
   },
   {
     align: 'right' as const,
@@ -484,7 +437,7 @@ const underlyingColumns = [
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       a.totalPnl - b.totalPnl,
     title: '合计净盈亏',
-    width: 145,
+    width: 132,
   },
   {
     align: 'right' as const,
@@ -492,64 +445,67 @@ const underlyingColumns = [
     key: 'currentPrice',
     sorter: (a: UnderlyingSummary, b: UnderlyingSummary) =>
       (a.postExitChangePct ?? -9999) - (b.postExitChangePct ?? -9999),
-    title: '现价 / 清仓后走势',
-    width: 165,
+    title: '现价/清仓后',
+    width: 102,
   },
   {
     align: 'center' as const,
     fixed: 'right' as const,
     key: 'action',
     title: '操作',
-    width: 75,
+    width: 55,
   },
 ];
 
-const allOrderColumns = [
-  { dataIndex: 'tradeTime', key: 'tradeTime', title: '成交时间', width: 175 },
-  { dataIndex: 'market', key: 'market', title: '市场', width: 70 },
+const allOrderColumns = computed(() => [
+  { dataIndex: 'tradeTime', key: 'tradeTime', title: '成交时间', width: 98 },
+  ...(activeBroker.value === 'ALL'
+    ? [{ dataIndex: 'broker', key: 'broker', title: '券商', width: 86 }]
+    : []),
+  { dataIndex: 'market', key: 'market', title: '市场', width: 55 },
   {
     dataIndex: 'instrumentType',
     key: 'instrumentType',
     title: '品类',
-    width: 85,
+    width: 71,
   },
   {
     dataIndex: 'underlyingSymbol',
     key: 'underlyingSymbol',
     title: '归属标的',
-    width: 115,
+    width: 81,
   },
-  { dataIndex: 'symbol', key: 'symbol', title: '交易合约 / 代码', width: 220 },
-  { dataIndex: 'side', key: 'side', title: '方向', width: 75 },
+  { dataIndex: 'symbol', key: 'symbol', title: '交易合约 / 代码', width: 142 },
+  { dataIndex: 'side', key: 'side', title: '方向', width: 60 },
   {
     align: 'right' as const,
     dataIndex: 'price',
     key: 'price',
     title: '成交价',
-    width: 110,
+    width: 75,
   },
   {
     align: 'right' as const,
     dataIndex: 'quantity',
     key: 'quantity',
     title: '数量',
-    width: 95,
+    width: 73,
   },
   {
     align: 'right' as const,
     dataIndex: 'amount',
     key: 'amount',
     title: '成交金额',
-    width: 125,
+    width: 114,
   },
   {
     align: 'right' as const,
     dataIndex: 'feeTotal',
     key: 'feeTotal',
     title: '手续费',
-    width: 95,
+    width: 85,
   },
-];
+]);
 
 /* =======================
  * Watchers
@@ -601,24 +557,29 @@ const visibleUnderlyingColumns = computed(() =>
   }),
 );
 
-watch(activeBroker, () => {
+function resetListFilters() {
+  // 请求返回前，搜索和列表不能继续展示上一市场或账户的标的。
+  underlyingsData.value = emptyUnderlyings;
+  ordersList.value = [];
+  ordersTotal.value = 0;
   ordersPage.value = 1;
   expandedUnderlyingKeys.value = [];
-  selectedUnderlying.value = undefined;
-  underlyingDetail.value = null;
   underlyingQuickFilter.value = 'ALL';
-  refreshAll();
-  loadBrokersStatus();
-});
+  backToOverview();
+}
 
-watch(accountMode, () => {
-  ordersPage.value = 1;
-  expandedUnderlyingKeys.value = [];
+watch([activeBroker, effectiveAccountParam], ([broker], [previousBroker]) => {
+  if (broker !== previousBroker) {
+    // 离开长桥后有效账户由券商决定，重置子账户不会重复触发查询。
+    accountMode.value = 'COMBINED';
+    loadBrokersStatus();
+  }
+  resetListFilters();
   refreshAll();
 });
 
 watch(activeMarket, () => {
-  ordersPage.value = 1;
+  resetListFilters();
   loadUnderlyings();
   if (mainTab.value === 'ORDERS') {
     loadOrders();
@@ -682,112 +643,26 @@ onMounted(async () => {
 
 <template>
   <Page content-class="!p-4">
-    <!-- 顶部精致控制条 -->
-    <div
-      class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
-    >
-      <div class="flex flex-wrap items-center gap-3">
-        <Segmented
-          v-model:value="activeBroker"
-          :options="[
-            { label: '全部券商合计', value: 'ALL' },
-            { label: '长桥证券', value: 'LONGPORT' },
-            { label: '老虎证券', value: 'TIGER' },
-            { label: '华盛证券', value: 'HSTONG' },
-            { label: '盈透证券', value: 'IBKR' },
-          ]"
-        />
-
-        <Segmented
-          v-if="activeBroker === 'LONGPORT'"
-          v-model:value="accountMode"
-          :options="[
-            { label: '合并账户(主+子)', value: 'COMBINED' },
-            { label: '主账户', value: 'MAIN' },
-            { label: '日内融子账户', value: 'SUB' },
-          ]"
-        />
-
-        <Segmented
-          v-model:value="activeMarket"
-          :options="[
-            { label: '全市场', value: 'ALL' },
-            { label: '美股 US', value: 'US' },
-            { label: '港股 HK', value: 'HK' },
-          ]"
-        />
-
-        <Select
-          v-model:value="selectedUnderlying"
-          :dropdown-match-select-width="false"
-          :filter-option="
-            (input: string, option: any) =>
-              String(option?.label ?? '')
-                .toLowerCase()
-                .includes(input.toLowerCase())
-          "
-          :list-height="320"
-          :options="underlyingSelectOptions"
-          allow-clear
-          class="w-64"
-          placeholder="搜索标的"
-          show-search
-        />
-
-        <Segmented
-          v-model:value="quickRange"
-          :options="[
-            { label: '全部', value: 'ALL' },
-            { label: '2026', value: '2026' },
-            { label: '2025', value: '2025' },
-          ]"
-          size="small"
-          @change="handleQuickRangeChange"
-        />
-
-        <RangePicker
-          :value="dateRange as any"
-          class="w-60"
-          value-format="YYYY-MM-DD"
-          @change="handleDatePickerChange"
-        />
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <div
-          class="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-300"
-        >
-          <span>USD/HKD</span>
-          <InputNumber
-            v-model:value="usdToHkd"
-            :max="10"
-            :min="5"
-            :precision="2"
-            :step="0.01"
-            class="!w-16"
-            size="small"
-          />
-        </div>
-
-        <template v-if="activeBroker !== 'ALL'">
-          <Button :loading="reconcileLoading" @click="handleReconcile">
-            持仓对账
-          </Button>
-
-          <Button :loading="syncLoading" type="primary" @click="handleSync">
-            同步最新数据
-          </Button>
-        </template>
-        <Tag v-else color="purple" class="!m-0 !px-2.5 !py-1 !text-xs">
-          全券商汇总视图 · 切至单券商可同步/对账
-        </Tag>
-      </div>
-    </div>
+    <TradeFilterBar
+      v-model:account="accountMode"
+      v-model:broker="activeBroker"
+      v-model:date-range="dateRange"
+      v-model:market="activeMarket"
+      v-model:underlying="selectedUnderlying"
+      v-model:usd-to-hkd="usdToHkd"
+      :loading-underlyings="loadingUnderlyings"
+      :reconcile-loading="reconcileLoading"
+      :sync-loading="syncLoading"
+      :underlying-options="underlyingSelectOptions"
+      @reconcile="handleReconcile"
+      @sync="handleSync"
+    />
 
     <!-- 模式 B：选中单只标的 → 深度复盘视图（正股 + 期权/牛熊证 + 分红/公司行动） -->
     <UnderlyingDetailView
       v-if="selectedUnderlying"
       :detail="underlyingDetail"
+      :show-broker="activeBroker === 'ALL'"
       :loading="loadingDetail"
       @back="backToOverview"
     />
@@ -862,7 +737,8 @@ onMounted(async () => {
                 <code>TIGER_PRIVATE_KEY</code>；
               </div>
               <div>
-                3. 点击右上角「同步最新数据」即可自动拉取美港股正股、期权、牛熊证成交、佣金规费与资金流水。
+                3.
+                点击右上角「同步最新数据」即可自动拉取美港股正股、期权、牛熊证成交、佣金规费与资金流水。
               </div>
             </div>
 
@@ -874,10 +750,15 @@ onMounted(async () => {
                 盈透证券 (IBKR) Flex Web Service 同步指引：
               </div>
               <div>
-                1. 已在左侧「券商授权配置」完成 Flex Token 与 Query ID 加密配置后，点击右上角「同步最新数据」即可拉取最近 365 天成交、分红、利息与换汇记录；
+                1. 已在左侧「券商授权配置」完成 Flex Token 与 Query ID
+                加密配置后，点击右上角「同步最新数据」即可拉取最近 365
+                天成交、分红、利息与换汇记录；
               </div>
               <div>
-                2. 若过去 365 天内暂无股票/期权成交，可在 IBKR 后台按年份手动导出历史 XML（或新建「上一自然年 Last Calendar Year」Flex Query ID 并用逗号填在配置页），即可拉齐开户至今全部年份数据。
+                2. 若过去 365 天内暂无股票/期权成交，可在 IBKR
+                后台按年份手动导出历史 XML（或新建「上一自然年 Last Calendar
+                Year」Flex Query ID
+                并用逗号填在配置页），即可拉齐开户至今全部年份数据。
               </div>
             </div>
 
@@ -886,12 +767,14 @@ onMounted(async () => {
               class="rounded-xl border border-slate-200/80 bg-white p-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
             >
               <div class="font-semibold text-slate-800 dark:text-slate-100">
-                华盛通量化 OpenAPI 接入步骤（本地 Gateway + Python 桥接服务已内置）：
+                华盛通量化 OpenAPI 接入步骤（本地 Gateway + Python
+                桥接服务已内置）：
               </div>
               <div>
-                1. 完成华盛量化 OpenAPI 权限开通、配置 RSA 公钥与 IP 白名单，在本地执行
-                <code>pip install HsOpenAPIDeviceBind</code> 完成设备绑定并启动官方
-                <code>OpenAPI Gateway</code>（默认
+                1. 完成华盛量化 OpenAPI 权限开通、配置 RSA 公钥与 IP
+                白名单，在本地执行
+                <code>pip install HsOpenAPIDeviceBind</code>
+                完成设备绑定并启动官方 <code>OpenAPI Gateway</code>（默认
                 <code>127.0.0.1:11111</code>）；
               </div>
               <div>
@@ -902,7 +785,8 @@ onMounted(async () => {
                 <code>apps/trade-backend/scripts/hstong_bridge.py</code>）；
               </div>
               <div>
-                3. 点击右上角「同步最新数据」即可由后端自动拉起 Python 桥接器同步历史交割单、分项费用、资金流水及实时持仓对账。
+                3. 点击右上角「同步最新数据」即可由后端自动拉起 Python
+                桥接器同步历史交割单、分项费用、资金流水及实时持仓对账。
               </div>
             </div>
           </div>
@@ -1003,20 +887,20 @@ onMounted(async () => {
               v-else
               v-model:expanded-row-keys="expandedUnderlyingKeys"
               :columns="visibleUnderlyingColumns"
+              :expand-column-width="32"
               :data-source="displayedUnderlyings"
               :loading="loadingUnderlyings"
               :pagination="{ pageSize: 25, showSizeChanger: true }"
               :row-expandable="
                 (record: UnderlyingSummary) => record.hasDerivatives
               "
-              :scroll="{ x: 960 }"
+              :scroll="{ x: 'max-content' }"
+              class="tabular-nums [&_.ant-table-cell]:!px-1.5 [&_.ant-table]:!text-[13px] [&_.ant-tag]:!mr-0"
               row-key="underlyingSymbol"
               size="middle"
             >
               <template #expandedRowRender="{ record }">
-                <div
-                  class="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/70"
-                >
+                <div class="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/70">
                   <div
                     class="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-300"
                   >
@@ -1028,11 +912,18 @@ onMounted(async () => {
                   >
                     <div
                       v-for="c in record.contracts"
-                      :key="`${c.accountType || 'MAIN'}-${c.symbol}`"
+                      :key="contractKey(c)"
                       class="flex items-center justify-between rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900/90"
                     >
                       <div class="min-w-0 pr-2">
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <Tag
+                            v-if="activeBroker === 'ALL'"
+                            class="!m-0 !text-[11px]"
+                            color="geekblue"
+                          >
+                            {{ brokerName(c.broker) }}
+                          </Tag>
                           <Tag
                             :color="instrumentTagMeta(c.instrumentType).color"
                             class="!m-0 !text-[11px]"
@@ -1075,45 +966,37 @@ onMounted(async () => {
               </template>
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'underlyingSymbol'">
-                  <div class="flex items-center gap-2">
-                    <Tag
-                      :color="record.market === 'US' ? 'geekblue' : 'orange'"
-                      class="!m-0"
+                  <div class="max-w-32">
+                    <div
+                      class="flex cursor-pointer flex-wrap items-center gap-1 font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
+                      @click="openUnderlying(record.underlyingSymbol)"
                     >
-                      {{ record.market }}
-                    </Tag>
-                    <div>
-                      <div
-                        class="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
-                        @click="openUnderlying(record.underlyingSymbol)"
+                      <span>{{ record.underlyingSymbol }}</span>
+                      <Tag
+                        v-if="record.hasDerivatives"
+                        class="!m-0 !text-[11px]"
+                        :color="
+                          record.derivativeType === 'CBBC' ? 'orange' : 'purple'
+                        "
                       >
-                        <span>{{ record.underlyingSymbol }}</span>
-                        <Tag
-                          v-if="record.hasDerivatives"
-                          class="!m-0 !text-[11px]"
-                          :color="
-                            record.derivativeType === 'CBBC'
-                              ? 'orange'
-                              : 'purple'
-                          "
-                        >
-                          {{
-                            record.derivativeType === 'CBBC'
-                              ? `牛熊证×${record.derivativeContractCount}`
-                              : `期权×${record.derivativeContractCount}`
-                          }}
-                        </Tag>
-                        <Tag
-                          v-if="record.dividendGross > 0"
-                          class="!m-0 !text-[11px]"
-                          color="green"
-                        >
-                          分红
-                        </Tag>
-                      </div>
-                      <div class="text-xs text-slate-500 dark:text-slate-400">
-                        {{ record.displayName }}
-                      </div>
+                        {{
+                          record.derivativeType === 'CBBC'
+                            ? `牛熊证×${record.derivativeContractCount}`
+                            : `期权×${record.derivativeContractCount}`
+                        }}
+                      </Tag>
+                      <Tag
+                        v-if="record.dividendGross > 0"
+                        class="!m-0 !text-[11px]"
+                        color="green"
+                      >
+                        分红
+                      </Tag>
+                    </div>
+                    <div
+                      class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
+                    >
+                      {{ record.market }} · {{ record.displayName }}
                     </div>
                   </div>
                 </template>
@@ -1124,9 +1007,9 @@ onMounted(async () => {
                   </span>
                   <div
                     v-if="record.derivativeOrderCount > 0"
-                    class="text-[11px] text-slate-400"
+                    class="whitespace-nowrap text-[11px] text-slate-400"
                   >
-                    正{{ record.stockOrderCount }} / 衍{{
+                    正{{ record.stockOrderCount }}/衍{{
                       record.derivativeOrderCount
                     }}
                   </div>
@@ -1135,7 +1018,7 @@ onMounted(async () => {
                 <template v-else-if="column.key === 'stockPnl'">
                   <span
                     v-if="record.hasStock || record.stockPnl !== 0"
-                    class="font-medium"
+                    class="whitespace-nowrap font-medium"
                     :class="pnlClass(record.stockPnl)"
                   >
                     {{ formatSignedMoney(record.stockPnl, record.currency) }}
@@ -1146,7 +1029,7 @@ onMounted(async () => {
                 <template v-else-if="column.key === 'derivativePnl'">
                   <span
                     v-if="record.hasDerivatives"
-                    class="font-medium"
+                    class="whitespace-nowrap font-medium"
                     :class="pnlClass(record.derivativePnl)"
                   >
                     {{
@@ -1159,7 +1042,7 @@ onMounted(async () => {
                 <template v-else-if="column.key === 'dividendNet'">
                   <span
                     v-if="record.dividendNet !== 0"
-                    class="font-medium text-sky-600"
+                    class="whitespace-nowrap font-medium text-sky-600"
                   >
                     {{ formatSignedMoney(record.dividendNet, record.currency) }}
                   </span>
@@ -1167,14 +1050,14 @@ onMounted(async () => {
                 </template>
 
                 <template v-else-if="column.key === 'totalFee'">
-                  <span class="text-amber-600">
+                  <span class="whitespace-nowrap text-amber-600">
                     {{ formatMoney(record.totalFee, record.currency) }}
                   </span>
                 </template>
 
                 <template v-else-if="column.key === 'totalPnl'">
                   <span
-                    class="text-base font-bold"
+                    class="whitespace-nowrap text-sm font-bold"
                     :class="pnlClass(record.totalPnl)"
                   >
                     {{ formatSignedMoney(record.totalPnl, record.currency) }}
@@ -1189,8 +1072,8 @@ onMounted(async () => {
                       {{ formatPrice(record.currentPrice) }}
                     </div>
                     <div
-                      v-if="record.postExitChangePct !== null"
-                      class="mt-0.5 flex items-center justify-end gap-1 text-[11px]"
+                      v-if="hasExitComparison(record as UnderlyingSummary)"
+                      class="mt-0.5 flex flex-wrap items-center justify-end gap-x-1 whitespace-nowrap text-[11px]"
                     >
                       <span class="text-slate-400">
                         卖{{ formatPrice(record.lastExitPrice) }}
@@ -1263,15 +1146,21 @@ onMounted(async () => {
                 showSizeChanger: true,
                 total: ordersTotal,
               }"
-              :scroll="{ x: 1180 }"
-              row-key="orderId"
+              :scroll="{ x: 'max-content' }"
+              class="tabular-nums [&_.ant-table-cell]:!px-1.5 [&_.ant-table]:!text-[13px] [&_.ant-tag]:!mr-0"
+              :row-key="orderKey"
               size="small"
             >
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'tradeTime'">
-                  <span class="text-xs text-slate-600 dark:text-slate-300">
+                  <span
+                    class="inline-block max-w-20 text-xs text-slate-600 dark:text-slate-300"
+                  >
                     {{ formatTime(record.tradeTime) }}
                   </span>
+                </template>
+                <template v-else-if="column.key === 'broker'">
+                  <Tag color="geekblue">{{ brokerName(record.broker) }}</Tag>
                 </template>
                 <template v-else-if="column.key === 'market'">
                   <Tag :color="record.market === 'US' ? 'geekblue' : 'orange'">
@@ -1295,7 +1184,7 @@ onMounted(async () => {
                 </template>
                 <template v-else-if="column.key === 'symbol'">
                   <div
-                    class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
+                    class="flex max-w-36 flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100"
                   >
                     <span>
                       {{
@@ -1314,7 +1203,7 @@ onMounted(async () => {
                   </div>
                   <div
                     v-if="record.instrumentType !== 'OPTION'"
-                    class="text-xs text-slate-400"
+                    class="max-w-36 text-xs text-slate-400"
                   >
                     {{ record.stockName }}
                   </div>
@@ -1331,12 +1220,12 @@ onMounted(async () => {
                   {{ Math.abs(Number(record.quantity)) }}
                 </template>
                 <template v-else-if="column.key === 'amount'">
-                  <span class="font-medium">
+                  <span class="whitespace-nowrap font-medium">
                     {{ formatMoney(record.amount, record.currency) }}
                   </span>
                 </template>
                 <template v-else-if="column.key === 'feeTotal'">
-                  <span class="text-amber-600">
+                  <span class="whitespace-nowrap text-amber-600">
                     {{ formatMoney(record.feeTotal, record.currency) }}
                   </span>
                 </template>

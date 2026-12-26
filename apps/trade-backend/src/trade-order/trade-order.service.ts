@@ -189,24 +189,19 @@ export class TradeOrderService {
       }),
     );
 
-    // 补充每只标的的当前现价、末次清仓卖出价与清仓后涨跌幅
-    const lastSellByUnderlying = new Map<
-      string,
-      { price: number; time: Date }
-    >();
-    const lastStockTradeByUnderlying = new Map<
-      string,
-      { price: number; time: Date }
-    >();
+    // 订单已按成交时间和 id 升序排列。只认末笔正股卖出，不能回退到
+    // 买入、做空开仓或公司行动清退之前的减仓单。
+    const lastStockTrade = new Map<string, TradeOrder>();
     for (const o of allOrders) {
       if (o.instrumentType !== 'STOCK' || !o.underlyingSymbol) continue;
-      const uSym = normalizeSymbol(o.underlyingSymbol);
-      const price = Number(o.price);
-      if (!(price > 0)) continue;
-      const time = new Date(o.tradeTime);
-      lastStockTradeByUnderlying.set(uSym, { price, time });
-      if (o.side === 'SELL') {
-        lastSellByUnderlying.set(uSym, { price, time });
+      lastStockTrade.set(normalizeSymbol(o.underlyingSymbol), o);
+    }
+    for (const ev of allCashEvents) {
+      if (ev.eventType !== 'SPLIT_RESIDUAL') continue;
+      const symbol = normalizeSymbol(ev.underlyingSymbol);
+      const order = lastStockTrade.get(symbol);
+      if (order && ev.eventTime >= order.tradeTime) {
+        lastStockTrade.delete(symbol);
       }
     }
 
@@ -215,18 +210,21 @@ export class TradeOrderService {
       if (livePrice !== undefined && livePrice > 0) {
         u.currentPrice = livePrice;
       }
-      const exitRef =
-        lastSellByUnderlying.get(u.underlyingSymbol) ??
-        lastStockTradeByUnderlying.get(u.underlyingSymbol);
-      if (exitRef) {
-        u.lastExitPrice = exitRef.price;
-        u.lastExitTime = exitRef.time.toISOString();
-        if (u.currentPrice > 0 && exitRef.price > 0) {
-          u.postExitChangePct = roundHalfUp(
-            ((u.currentPrice - exitRef.price) / exitRef.price) * 100,
-            2,
-          );
-        }
+      // 不同券商多空相抵时净股数也可能为零，仍非清仓。
+      if (u.holdingQty !== 0 || u.contracts.some((c) => c.holdingQty !== 0)) {
+        continue;
+      }
+      const exit = lastStockTrade.get(u.underlyingSymbol);
+      if (exit?.side !== 'SELL' || exit.quantity >= 0) continue;
+      const price = Number(exit.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      u.lastExitPrice = price;
+      u.lastExitTime = new Date(exit.tradeTime).toISOString();
+      if (u.currentPrice > 0) {
+        u.postExitChangePct = roundHalfUp(
+          ((u.currentPrice - price) / price) * 100,
+          2,
+        );
       }
     }
 
@@ -778,7 +776,7 @@ export class TradeOrderService {
         if (cur === 'USD') shortInterestUsd += absAmt;
         else shortInterestHkd += absAmt;
 
-        const key = r.symbol;
+        const key = `${r.symbol}::${cur}`;
         const prev = shortBySymbolMap.get(key) ?? {
           symbol: r.symbol,
           currency: cur,
@@ -847,7 +845,11 @@ export class TradeOrderService {
         shortTotalHkd,
         shortTotalUsd: roundHalfUp(shortTotalHkd / rate, 2),
         ipoInterestHkd: roundHalfUp(ipoInterestHkd, 2),
+        ipoInterestUsd: roundHalfUp(ipoInterestUsd, 2),
+        ipoTotalHkd,
         sblFeeHkd: roundHalfUp(sblFeeHkd, 2),
+        sblFeeUsd: roundHalfUp(sblFeeUsd, 2),
+        sblTotalHkd,
         pureInterestHkd,
         pureInterestUsd: roundHalfUp(pureInterestHkd / rate, 2),
         totalFinancingHkd,
@@ -1020,6 +1022,7 @@ export class TradeOrderService {
 
     const winCount = sorted.filter((u) => u.totalPnl > 0).length;
     const lossCount = sorted.filter((u) => u.totalPnl < 0).length;
+    const decidedCount = winCount + lossCount;
 
     return {
       items: sorted,
@@ -1027,8 +1030,8 @@ export class TradeOrderService {
       winCount,
       lossCount,
       winRate:
-        sorted.length > 0
-          ? roundHalfUp((winCount / sorted.length) * 100, 1)
+        decidedCount > 0
+          ? roundHalfUp((winCount / decidedCount) * 100, 1)
           : 0,
     };
   }
@@ -1112,19 +1115,31 @@ export class TradeOrderService {
      订单列表（分页 + 查询）
   ============================ */
   async list(query: QueryTradeOrderDto) {
-    const { page = '1', pageSize = '50' } = query;
-    const take = Number(pageSize);
-    const skip = (Number(page) - 1) * take;
+    const requestedSize = Math.trunc(Number(query.pageSize));
+    const take = Number.isFinite(requestedSize)
+      ? Math.min(200, Math.max(1, requestedSize))
+      : 50;
+    const requestedPage = Math.trunc(Number(query.page));
+    const page = Number.isFinite(requestedPage)
+      ? Math.min(
+          Math.floor(Number.MAX_SAFE_INTEGER / take),
+          Math.max(1, requestedPage),
+        )
+      : 1;
+    const skip = (page - 1) * take;
 
     const qb = TradeOrderQueryBuilder.build(this.repo, query);
-    qb.orderBy('o.tradeTime', 'DESC').addOrderBy('o.id', 'DESC').skip(skip).take(take);
+    qb.orderBy('o.tradeTime', 'DESC')
+      .addOrderBy('o.id', 'DESC')
+      .skip(skip)
+      .take(take);
 
     const [items, total] = await qb.getManyAndCount();
 
     return {
       items,
       total,
-      page: Number(page),
+      page,
       pageSize: take,
     };
   }

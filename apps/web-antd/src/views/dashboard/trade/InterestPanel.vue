@@ -92,14 +92,18 @@ const columns = [
           <div class="text-xs text-amber-700 dark:text-amber-300">
             融资融券总成本（含借股税）
           </div>
-          <div class="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400">
+          <div
+            class="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400"
+          >
             {{ formatMoney(interest.summary.totalFinancingHkd, 'HKD') }}
           </div>
           <div class="mt-0.5 text-xs text-amber-700/70 dark:text-amber-300/70">
             约 {{ formatMoney(interest.summary.totalFinancingUsd, 'USD') }} ·
             {{ interest.summary.totalCount }} 笔
           </div>
-          <div class="mt-0.5 text-[11px] text-amber-700/60 dark:text-amber-300/60">
+          <div
+            class="mt-0.5 text-[11px] text-amber-700/60 dark:text-amber-300/60"
+          >
             = 融资息 + 融券息 + 打新息 + 借股税
           </div>
         </div>
@@ -131,11 +135,19 @@ const columns = [
           <div
             class="mt-1 text-xl font-bold text-purple-600 dark:text-purple-400"
           >
-            {{ formatMoney(interest.summary.shortInterestUsd, 'USD') }}
+            {{ formatMoney(interest.summary.shortTotalHkd, 'HKD') }}
           </div>
-          <div class="mt-0.5 text-xs text-purple-700/70 dark:text-purple-300/70">
-            约 {{ formatMoney(interest.summary.shortTotalHkd, 'HKD') }} ·
-            {{ interest.summary.shortCount }} 笔
+          <div
+            class="mt-0.5 text-xs text-purple-700/70 dark:text-purple-300/70"
+          >
+            <span class="whitespace-nowrap tabular-nums">{{
+              formatMoney(interest.summary.shortInterestHkd, 'HKD')
+            }}</span>
+            +
+            <span class="whitespace-nowrap tabular-nums">{{
+              formatMoney(interest.summary.shortInterestUsd, 'USD')
+            }}</span>
+            · {{ interest.summary.shortCount }} 笔
           </div>
         </div>
 
@@ -151,7 +163,13 @@ const columns = [
             {{ formatMoney(interest.summary.pureInterestHkd, 'HKD') }}
           </div>
           <div class="mt-0.5 text-xs text-slate-400">
-            含打新利息 {{ formatMoney(interest.summary.ipoInterestHkd, 'HKD') }}
+            含打新利息
+            {{
+              formatMoney(
+                interest.summary.ipoTotalHkd ?? interest.summary.ipoInterestHkd,
+                'HKD',
+              )
+            }}
           </div>
           <div class="mt-0.5 text-[11px] text-slate-400/80">
             = 融资息 + 融券息 + 打新息
@@ -167,7 +185,12 @@ const columns = [
           <div
             class="mt-1 text-xl font-bold text-slate-700 dark:text-slate-200"
           >
-            {{ formatMoney(interest.summary.sblFeeHkd, 'HKD') }}
+            {{
+              formatMoney(
+                interest.summary.sblTotalHkd ?? interest.summary.sblFeeHkd,
+                'HKD',
+              )
+            }}
           </div>
           <div class="mt-0.5 text-xs text-slate-400">
             共 {{ interest.summary.sblCount }} 笔
@@ -185,13 +208,12 @@ const columns = [
         </span>
         <Tag
           v-for="item in interest.summary.shortInterestBySymbol"
-          :key="item.symbol"
+          :key="`${item.symbol}-${item.currency}`"
           class="!m-0"
           color="purple"
         >
-          {{ item.symbol }}: {{ formatMoney(item.amount, item.currency) }} ({{
-            item.count
-          }}笔)
+          {{ item.symbol === 'ACCOUNT' ? '账户级' : item.symbol }}:
+          {{ formatMoney(item.amount, item.currency) }} ({{ item.count }}笔)
         </Tag>
       </div>
 

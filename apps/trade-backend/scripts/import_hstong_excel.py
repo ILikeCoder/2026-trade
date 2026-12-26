@@ -107,7 +107,7 @@ def normalize_symbol(market_cn: str, raw_code: str) -> tuple[str, str]:
 
 
 def parse_folder(folder: str) -> dict:
-    files = sorted(glob.glob(os.path.join(folder, "*.xlsx")))
+    files = sorted(glob.glob(os.path.join(glob.escape(folder), "*.xlsx")))
     if not files:
         raise FileNotFoundError(f"目录 {folder} 下未找到任何 .xlsx 文件")
 

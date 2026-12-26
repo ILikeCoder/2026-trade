@@ -1,7 +1,7 @@
 export type BrokerType = 'HSTONG' | 'IBKR' | 'LONGPORT' | 'TIGER';
 export type BrokerFilter = 'ALL' | BrokerType;
 export type AccountMode = 'COMBINED' | 'MAIN' | 'SUB';
-export type MarketFilter = 'ALL' | 'HK' | 'US';
+export type MarketFilter = 'HK' | 'US';
 export type InstrumentType = 'CBBC' | 'OPTION' | 'STOCK';
 
 export interface BrokerStatusItem {
@@ -132,10 +132,12 @@ export interface InterestSummary {
   debitTotalUsd: number;
   ipoCount: number;
   ipoInterestHkd: number;
+  ipoTotalHkd?: number;
   pureInterestHkd: number;
   pureInterestUsd: number;
   sblCount: number;
   sblFeeHkd: number;
+  sblTotalHkd?: number;
   shortCount: number;
   shortInterestBySymbol: Array<{
     amount: number;
@@ -281,6 +283,7 @@ export interface TradeOverviewResponse {
 export interface ContractSummary {
   accountType?: 'MAIN' | 'SUB';
   avgHoldingPrice: number;
+  broker?: BrokerType;
   buyAmount: number;
   contractMultiplier: number;
   corpActionFee: number;
@@ -363,6 +366,7 @@ export interface UnderlyingsResponse {
 export interface TradeOrderItem {
   accountType?: 'MAIN' | 'SUB';
   amount: number | string;
+  broker?: BrokerType;
   contractMultiplier?: number;
   currency: string;
   feeTotal: null | number | string;
@@ -410,6 +414,7 @@ export interface HindsightCampaign {
   averagingDownCount: number;
   avgEntryPrice: number;
   avgExitPrice: number;
+  broker?: BrokerType;
   direction: 'LONG' | 'SHORT';
   endTime: string;
   feeTotal: number;

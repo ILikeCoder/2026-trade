@@ -6,10 +6,11 @@ import { TradeOrder } from './entities/trade-order.entity';
 import { TradeOrderFee } from './entities/trade-order-fee.entity';
 import { TradeCashEvent } from './entities/trade-cash-event.entity';
 import { TradeFundingRecord } from './entities/trade-funding-record.entity';
-import { QuoteService } from '../quote/quote.service';
+import { QuoteModule } from '../quote/quote.module';
 
 @Module({
   imports: [
+    QuoteModule,
     TypeOrmModule.forFeature([
       TradeOrder,
       TradeOrderFee,
@@ -18,6 +19,6 @@ import { QuoteService } from '../quote/quote.service';
     ]),
   ],
   controllers: [TradeOrderController],
-  providers: [TradeOrderService, QuoteService],
+  providers: [TradeOrderService],
 })
 export class TradeOrderModule {}

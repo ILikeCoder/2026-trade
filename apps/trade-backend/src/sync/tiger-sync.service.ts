@@ -41,6 +41,10 @@ import {
 const DEFAULT_TIGER_URL = 'https://openapi.tigerfintech.com/gateway';
 const SANDBOX_TIGER_URL = 'https://openapi-sandbox.tigerfintech.com/gateway';
 const DEFAULT_HISTORY_START = new Date('2025-01-01T00:00:00.000Z');
+const TIGER_TRANSFER_NAMES = new Map([
+  ['1', '银行入金'],
+  ['3', '银行出金'],
+]);
 
 export interface TigerResolvedConfig {
   tigerId: string;
@@ -889,9 +893,14 @@ export class TigerSyncService {
       for (const item of list) {
         const amt = roundHalfUp(Number(item.amount ?? 0), 2);
         if (!Number.isFinite(amt) || amt === 0) continue;
-        const dirStr = String(item.type ?? item.direction ?? '').toUpperCase();
+        const dirStr = String(item.type ?? item.direction ?? '')
+          .trim()
+          .toUpperCase();
         const isWithdrawal =
-          amt < 0 || dirStr.includes('WITHDRAW') || dirStr.includes('OUT');
+          amt < 0 ||
+          dirStr === '3' ||
+          dirStr.includes('WITHDRAW') ||
+          dirStr.includes('OUT');
         const signed = isWithdrawal ? -Math.abs(amt) : Math.abs(amt);
         const recordType: FundingRecordType = isWithdrawal
           ? 'WITHDRAWAL'
@@ -900,9 +909,11 @@ export class TigerSyncService {
         const eventTime = new Date(
           item.updatedAt ?? item.createdAt ?? item.timestamp ?? Date.now(),
         );
+        // 旧版对 type=3 用原始金额生成键，重同步时应修正原记录而非另插一笔。
+        const keyAmount = dirStr === '3' ? amt : signed;
         const hash = createHash('sha256')
           .update(
-            `TIGER|FUND|${item.id ?? ''}|${eventTime.toISOString()}|${signed}|${cur}`,
+            `TIGER|FUND|${item.id ?? ''}|${eventTime.toISOString()}|${keyAmount}|${cur}`,
           )
           .digest('hex')
           .slice(0, 32);
@@ -912,7 +923,8 @@ export class TigerSyncService {
             broker: 'TIGER',
             eventKey: `TIGER|${hash}`,
             recordType,
-            flowName: String(item.type || recordType),
+            flowName:
+              TIGER_TRANSFER_NAMES.get(dirStr) ?? String(item.type || recordType),
             amount: signed,
             absAmount: Math.abs(signed),
             currency: cur,

@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { allowedOrigins, requestValidationPipe } from './common/http-config';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 
 async function bootstrap() {
@@ -8,10 +9,11 @@ async function bootstrap() {
      1️⃣ 开启 CORS
   ========================= */
   app.enableCors({
-    origin: true, // 开发阶段：允许所有来源
+    origin: allowedOrigins(),
     credentials: true,
   });
 
+  app.useGlobalPipes(requestValidationPipe());
   app.useGlobalInterceptors(new ResponseInterceptor());
 
   /* =========================

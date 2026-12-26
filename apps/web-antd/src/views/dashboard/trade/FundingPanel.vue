@@ -12,7 +12,12 @@ import { Segmented, Spin, Table, Tag } from 'ant-design-vue';
 
 import { formatTime } from '#/utils/trade-format';
 
-import { formatMoney, formatSignedMoney, pnlClass } from './config';
+import {
+  assetPnlLabel,
+  formatMoney,
+  formatSignedMoney,
+  pnlClass,
+} from './config';
 
 const props = defineProps<{
   funding: FundingResponse | null;
@@ -53,7 +58,7 @@ const summaryDisplay = computed(() => {
       netTransfer: s.combinedUsd.netTransfer,
       totalNetInflow: s.combinedUsd.totalNetInflow,
       tradePnl: props.overview?.combinedUsd.totalPnl ?? 0,
-      assetPnl: assetHkd !== null ? Number((assetHkd / rate).toFixed(2)) : null,
+      assetPnl: assetHkd === null ? null : Number((assetHkd / rate).toFixed(2)),
     };
   }
   return {
@@ -67,6 +72,21 @@ const summaryDisplay = computed(() => {
     assetPnl: assetHkd,
   };
 });
+
+const flowLabels = new Map([
+  ['1', '银行入金'],
+  ['3', '银行出金'],
+  ['cash withdrawal', '现金出金'],
+  ['deposit', '银行入金'],
+  ['deposit cash', '现金入金'],
+  ['mainsubcashtransfer', '主子账户划转'],
+  ['withdrawal', '银行出金'],
+]);
+
+function flowLabel(name: string) {
+  const value = String(name ?? '').trim();
+  return flowLabels.get(value.toLowerCase()) ?? (value || '-');
+}
 
 function recordMeta(type: FundingRecordType): {
   color: string;
@@ -121,7 +141,12 @@ const columns = computed(() => {
       title: isUsd ? '累计净投入 (USD)' : '累计净投入 (HKD)',
       width: 155,
     },
-    { dataIndex: 'flowName', key: 'flowName', title: '券商流水类型', width: 180 },
+    {
+      dataIndex: 'flowName',
+      key: 'flowName',
+      title: '券商流水类型',
+      width: 180,
+    },
   ];
 });
 
@@ -142,7 +167,9 @@ function getCumulativeNet(record: FundingRecordItem): number {
   <Spin :spinning="!!loading">
     <div v-if="funding && summaryDisplay" class="space-y-4">
       <!-- 顶部 5 宫格充亏总览 -->
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div
+        class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5 [&>div]:[container-type:inline-size]"
+      >
         <div
           class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 dark:border-emerald-500/25 dark:bg-emerald-500/10"
         >
@@ -150,13 +177,15 @@ function getCumulativeNet(record: FundingRecordItem): number {
             累计入金（充值）
           </div>
           <div
-            class="mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold tabular-nums text-emerald-600 dark:text-emerald-400"
           >
             {{
               formatMoney(summaryDisplay.totalDeposit, summaryDisplay.currency)
             }}
           </div>
-          <div class="mt-0.5 text-xs text-emerald-700/70 dark:text-emerald-300/70">
+          <div
+            class="mt-0.5 text-xs text-emerald-700/70 dark:text-emerald-300/70"
+          >
             共 {{ funding.summary.depositCount }} 笔银行入金
           </div>
         </div>
@@ -167,7 +196,9 @@ function getCumulativeNet(record: FundingRecordItem): number {
           <div class="text-xs text-rose-700 dark:text-rose-300">
             累计出金（提现）
           </div>
-          <div class="mt-1 text-xl font-bold text-rose-600 dark:text-rose-400">
+          <div
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold tabular-nums text-rose-600 dark:text-rose-400"
+          >
             {{
               formatMoney(
                 summaryDisplay.totalWithdrawal,
@@ -187,7 +218,7 @@ function getCumulativeNet(record: FundingRecordItem): number {
             主子账户净划转
           </div>
           <div
-            class="mt-1 text-xl font-bold"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold tabular-nums"
             :class="
               summaryDisplay.netTransfer >= 0
                 ? 'text-sky-600 dark:text-sky-400'
@@ -211,14 +242,10 @@ function getCumulativeNet(record: FundingRecordItem): number {
           class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-500/25 dark:bg-indigo-500/10"
         >
           <div class="text-xs text-indigo-700 dark:text-indigo-300">
-            净投入本金{{
-              summaryDisplay.netTransfer !== 0
-                ? '（= 入金 - 出金 + 划转）'
-                : '（= 入金 - 出金）'
-            }}
+            净投入本金
           </div>
           <div
-            class="mt-1 text-xl font-bold text-indigo-700 dark:text-indigo-300"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold tabular-nums text-indigo-700 dark:text-indigo-300"
           >
             {{
               formatMoney(
@@ -227,11 +254,20 @@ function getCumulativeNet(record: FundingRecordItem): number {
               )
             }}
           </div>
-          <div class="mt-0.5 text-xs text-indigo-700/70 dark:text-indigo-300/70">
+          <div
+            class="mt-0.5 text-xs text-indigo-700/70 dark:text-indigo-300/70"
+          >
             纯出入金净额
-            {{
+            <span class="whitespace-nowrap tabular-nums">{{
               formatMoney(summaryDisplay.netDeposit, summaryDisplay.currency)
-            }}
+            }}</span>
+            <div>
+              {{
+                summaryDisplay.netTransfer === 0
+                  ? '= 入金 - 出金'
+                  : '= 入金 - 出金 + 划转'
+              }}
+            </div>
           </div>
         </div>
 
@@ -240,14 +276,16 @@ function getCumulativeNet(record: FundingRecordItem): number {
         >
           <div class="text-xs text-slate-500 dark:text-slate-400">
             {{
-              summaryDisplay.assetPnl !== null
-                ? '全账户资产实亏对照（含利息/返现）'
-                : '全市场交易总盈亏对照'
+              summaryDisplay.assetPnl === null
+                ? '全市场交易总盈亏对照'
+                : `${assetPnlLabel(summaryDisplay.assetPnl)}（含利息/返现）`
             }}
           </div>
           <div
-            class="mt-1 text-xl font-bold"
-            :class="pnlClass(summaryDisplay.assetPnl ?? summaryDisplay.tradePnl)"
+            class="mt-1 whitespace-nowrap text-[clamp(0.75rem,11cqi,1.25rem)] font-bold tabular-nums"
+            :class="
+              pnlClass(summaryDisplay.assetPnl ?? summaryDisplay.tradePnl)
+            "
           >
             {{
               formatSignedMoney(
@@ -258,12 +296,15 @@ function getCumulativeNet(record: FundingRecordItem): number {
           </div>
           <div class="mt-0.5 text-[11px] text-slate-400">
             其中纯交易盈亏
-            {{
+            <span class="whitespace-nowrap tabular-nums">{{
               formatSignedMoney(
                 summaryDisplay.tradePnl,
                 summaryDisplay.currency,
               )
-            }}（1 USD = {{ funding.usdToHkd }} HKD）
+            }}</span>
+            <div class="whitespace-nowrap tabular-nums">
+              1 USD = {{ funding.usdToHkd }} HKD
+            </div>
           </div>
         </div>
       </div>
@@ -331,7 +372,7 @@ function getCumulativeNet(record: FundingRecordItem): number {
           </template>
           <template v-else-if="column.key === 'amount'">
             <span
-              class="font-semibold"
+              class="whitespace-nowrap font-semibold tabular-nums"
               :class="
                 record.amount >= 0
                   ? 'text-emerald-600 dark:text-emerald-400'
@@ -343,7 +384,7 @@ function getCumulativeNet(record: FundingRecordItem): number {
           </template>
           <template v-else-if="column.key === 'convertedAmount'">
             <span
-              class="font-medium"
+              class="whitespace-nowrap font-medium tabular-nums"
               :class="
                 getConvertedAmount(record as FundingRecordItem) >= 0
                   ? 'text-emerald-600 dark:text-emerald-400'
@@ -359,7 +400,9 @@ function getCumulativeNet(record: FundingRecordItem): number {
             </span>
           </template>
           <template v-else-if="column.key === 'cumulativeNet'">
-            <span class="font-semibold text-slate-700 dark:text-slate-200">
+            <span
+              class="whitespace-nowrap font-semibold tabular-nums text-slate-700 dark:text-slate-200"
+            >
               {{
                 formatMoney(
                   getCumulativeNet(record as FundingRecordItem),
@@ -370,8 +413,12 @@ function getCumulativeNet(record: FundingRecordItem): number {
           </template>
           <template v-else-if="column.key === 'flowName'">
             <span class="text-xs text-slate-500 dark:text-slate-400">
-              {{ record.flowName }}
-              <template v-if="record.description">
+              {{ flowLabel(record.flowName) }}
+              <template
+                v-if="
+                  record.description && record.description !== record.flowName
+                "
+              >
                 · {{ record.description }}
               </template>
             </span>

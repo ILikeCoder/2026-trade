@@ -1,20 +1,24 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Put,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { IsBoolean, IsObject, IsOptional, IsString } from 'class-validator';
 import { existsSync } from 'node:fs';
 import { Config, TradeContext } from 'longport';
 
-import { BrokerConfigService } from './broker-config.service';
-import type {
-  BrokerAuthMode,
-  SupportedConfigBroker,
-} from './entities/broker-config.entity';
+import { BrokerConfigService, getBrokerSpec } from './broker-config.service';
+import type { BrokerAuthMode } from './entities/broker-config.entity';
+
+class SaveBrokerConfigDto {
+  @IsOptional()
+  @IsString()
+  authMode?: BrokerAuthMode;
+
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @IsOptional()
+  @IsObject()
+  values?: Record<string, string>;
+}
 
 @Controller('broker-configs')
 export class BrokerConfigController {
@@ -26,15 +30,7 @@ export class BrokerConfigController {
   }
 
   @Put(':broker')
-  async save(
-    @Param('broker') broker: string,
-    @Body()
-    body: {
-      authMode?: BrokerAuthMode;
-      enabled?: boolean;
-      values?: Record<string, string>;
-    },
-  ) {
+  async save(@Param('broker') broker: string, @Body() body: SaveBrokerConfigDto) {
     return this.brokerConfigService.saveConfig(broker, body ?? {});
   }
 
@@ -50,7 +46,7 @@ export class BrokerConfigController {
 
   @Post(':broker/test')
   async testConnection(@Param('broker') brokerParam: string) {
-    const broker = brokerParam.trim().toUpperCase() as SupportedConfigBroker;
+    const { broker } = getBrokerSpec(brokerParam);
     const resolved = this.brokerConfigService.getResolvedCredentials(broker);
     const v = resolved.values;
 
@@ -72,20 +68,26 @@ export class BrokerConfigController {
         const balances = await ctx.accountBalance();
         const currencies = balances.map((b) => b.currency).join(' / ') || 'OK';
         ok = true;
-        message = `长桥主账户连接成功（账户币种：${currencies}${v.subAccessToken ? '，已配子账户 Token' : ''}）`;
+        message = `长桥主账户连接成功（账户币种：${currencies}${
+          v.subAccessToken ? '，已配子账户 Token' : ''
+        }）`;
       } else if (broker === 'TIGER') {
         if (!v.tigerId || !v.account || !v.privateKey) {
           throw new Error('缺少 Tiger ID / 资金账号 / RSA 私钥');
         }
         ok = true;
-        message = `老虎凭证完整（账号 ${v.account.slice(0, 2)}***${v.account.slice(-2)}，来源：${resolved.source === 'DB' ? '数据库加密库' : '本地环境'}），可在总览页点击「持仓对账」或「同步最新数据」验证实时拉取`;
+        message = `老虎凭证完整（账号 ${v.account.slice(0, 2)}***${v.account.slice(-2)}，来源：${
+          resolved.source === 'DB' ? '数据库加密库' : '本地环境'
+        }），可在总览页点击「持仓对账」或「同步最新数据」验证实时拉取`;
       } else if (broker === 'HSTONG') {
         if (v.excelDir && existsSync(v.excelDir)) {
           ok = true;
           message = `华盛官方年度对账单目录可访问（${v.excelDir}），支持随时离线重算归档`;
         } else if (v.account && v.password) {
           ok = true;
-          message = `华盛 OpenAPI 凭证已保存（端口 ${v.gatewayPort || '11111'}），启动本地 Gateway 即可直连`;
+          message = `华盛 OpenAPI 凭证已保存（端口 ${
+            v.gatewayPort || '11111'
+          }），启动本地 Gateway 即可直连`;
         } else {
           throw new Error('请填写有效的对账单目录路径或 OpenAPI 账号密码');
         }
@@ -103,7 +105,9 @@ export class BrokerConfigController {
 
         const verifiedResults: string[] = [];
         for (const qid of queryIds) {
-          const url = `https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest?t=${encodeURIComponent(v.flexToken)}&q=${encodeURIComponent(qid)}&v=3`;
+          const url = `https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest?t=${encodeURIComponent(
+            v.flexToken,
+          )}&q=${encodeURIComponent(qid)}&v=3`;
           const resp = await fetch(url, {
             headers: { 'User-Agent': 'Java/1.8.0_202' },
             signal: AbortSignal.timeout(20_000),
@@ -111,21 +115,21 @@ export class BrokerConfigController {
           const text = await resp.text();
           if (text.includes('<Status>Success</Status>')) {
             const refMatch = text.match(/<ReferenceCode>([^<]+)<\/ReferenceCode>/);
-            verifiedResults.push(
-              `Query ${qid} ✓${refMatch?.[1] ? ` (Ref ${refMatch[1]})` : ''}`,
-            );
+            verifiedResults.push(`Query ${qid} ✓${refMatch?.[1] ? ` (Ref ${refMatch[1]})` : ''}`);
           } else {
             const codeMatch = text.match(/<ErrorCode>([^<]+)<\/ErrorCode>/);
-            const errMatch = text.match(
-              /<ErrorMessage>([^<]+)<\/ErrorMessage>/,
-            );
+            const errMatch = text.match(/<ErrorMessage>([^<]+)<\/ErrorMessage>/);
             throw new Error(
-              `Query ${qid} 失败${codeMatch?.[1] ? ` [${codeMatch[1]}]` : ''}：${errMatch?.[1] || `HTTP ${resp.status}`}`,
+              `Query ${qid} 失败${codeMatch?.[1] ? ` [${codeMatch[1]}]` : ''}：${
+                errMatch?.[1] || `HTTP ${resp.status}`
+              }`,
             );
           }
         }
         ok = true;
-        message = `IBKR Flex Web Service 授权验证通过（账号 ${v.accountId || '已配置'}，共校验 ${verifiedResults.length} 个查询：${verifiedResults.join('、')}）`;
+        message = `IBKR Flex Web Service 授权验证通过（账号 ${v.accountId || '已配置'}，共校验 ${
+          verifiedResults.length
+        } 个查询：${verifiedResults.join('、')}）`;
       } else if (broker === 'USMART') {
         if (v.statementDir && existsSync(v.statementDir)) {
           ok = true;
@@ -144,12 +148,12 @@ export class BrokerConfigController {
       message = err instanceof Error ? err.message : String(err);
     }
 
-    await this.brokerConfigService.recordTestResult(broker, ok, message);
+    const testedAt = await this.brokerConfigService.recordTestResult(broker, ok, message);
     return {
       broker,
       ok,
       message,
-      testedAt: new Date().toISOString(),
+      testedAt: testedAt.toISOString(),
     };
   }
 }

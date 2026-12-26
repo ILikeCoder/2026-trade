@@ -19,6 +19,7 @@ import {
 } from '../trade-order/entities/trade-funding-record.entity';
 import { TradeOrderFee } from '../trade-order/entities/trade-order-fee.entity';
 import { TradeOrder } from '../trade-order/entities/trade-order.entity';
+import { statementDirectory } from './import-directory';
 import { normalizeMoney } from '../utils/money';
 import {
   getContractMultiplier,
@@ -192,11 +193,12 @@ export class HstongSyncService {
 
     const res = await this.invokeBridge('sync', bridgeArgs);
     if (!res?.ok) {
-      if (existsSync(this.defaultExcelDir)) {
+      const dir = this.getEffectiveExcelDir();
+      if (existsSync(dir)) {
         this.logger.log(
-          `HSTong Gateway unavailable, falling back to Excel statement import from ${this.defaultExcelDir}`,
+          `HSTong Gateway unavailable, falling back to Excel statement import from ${dir}`,
         );
-        return this.importFromExcelFolder(this.defaultExcelDir);
+        return this.importFromExcelFolder(dir);
       }
       throw new BadRequestException(
         res?.message ||
@@ -424,10 +426,12 @@ export class HstongSyncService {
   }
 
   async importFromExcelFolder(folderPath?: string) {
-    const targetDir = folderPath?.trim() || this.getEffectiveExcelDir();
-    if (!existsSync(targetDir)) {
-      throw new BadRequestException(`华盛对账单目录不存在: ${targetDir}`);
-    }
+    const { dir: targetDir } = statementDirectory(
+      folderPath === undefined || (typeof folderPath === 'string' && !folderPath.trim())
+        ? this.getEffectiveExcelDir()
+        : folderPath,
+      '.xlsx',
+    );
 
     let parsed: any;
     try {
@@ -461,6 +465,10 @@ export class HstongSyncService {
       ? parsed.fundingRecords
       : [];
 
+    // 归档导入会整批替换历史记录，误选只有无关工作簿的目录时不能清空账本。
+    if (!rawOrders.length && !rawCashEvents.length && !rawFunding.length) {
+      throw new BadRequestException('目录中未识别到华盛对账数据，未执行覆盖导入');
+    }
     const existingCount = await this.tradeOrderRepo.count({
       where: { broker: 'HSTONG' },
     });

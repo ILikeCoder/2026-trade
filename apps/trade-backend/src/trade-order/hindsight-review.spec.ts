@@ -1,7 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
 import type { TradeCashEvent } from './entities/trade-cash-event.entity';
 import type { TradeOrder } from './entities/trade-order.entity';
-import { buildHindsightReview } from './hindsight-review';
+import {
+  buildHindsightReview,
+  buildRoundTripCampaigns,
+} from './hindsight-review';
 import { aggregateByUnderlying, computeContractSummaries } from './pnl-engine';
 import {
   buildTigerOccOptionSymbol,
@@ -58,6 +61,104 @@ function makeCashEvent(partial: Partial<TradeCashEvent>): TradeCashEvent {
 }
 
 describe('hindsight-review & multi-broker helpers', () => {
+  it('isolates concurrent stock campaigns and split residuals by broker and account', () => {
+    const orders = [
+      makeOrder({}),
+      makeOrder({ id: 2, broker: 'TIGER', price: 8, amount: 800 }),
+      makeOrder({ id: 3, broker: 'TIGER', accountType: 'SUB' }),
+      makeOrder({
+        id: 4,
+        side: 'SELL',
+        quantity: -100,
+        price: 11,
+        amount: 1100,
+      }),
+    ];
+    const events = [
+      makeCashEvent({
+        broker: 'TIGER',
+        symbol: 'BYND.US',
+        underlyingSymbol: 'BYND.US',
+        eventType: 'SPLIT_RESIDUAL',
+        closeRemainingPosition: true,
+        amount: 600,
+      }),
+    ];
+    const contracts = computeContractSummaries(
+      orders,
+      events,
+      new Map([['BYND.US', 10]]),
+    );
+    const [summary] = aggregateByUnderlying(contracts, events);
+    const campaigns = buildRoundTripCampaigns(
+      summary,
+      contracts,
+      orders,
+      events,
+    );
+    expect(campaigns).toHaveLength(3);
+    expect(campaigns).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          broker: 'LONGPORT',
+          status: 'CLOSED',
+          netPnl: 96,
+          addCount: 0,
+        }),
+        expect.objectContaining({
+          broker: 'TIGER',
+          accountType: 'MAIN',
+          status: 'CLOSED',
+          netPnl: -202,
+          tags: expect.arrayContaining(['合股现金清退']),
+        }),
+        expect.objectContaining({
+          broker: 'TIGER',
+          accountType: 'SUB',
+          status: 'OPEN',
+          netPnl: -2,
+        }),
+      ]),
+    );
+  });
+
+  it('isolates derivative fills and knock-out tags for identical CBBC symbols', () => {
+    const cbbc = makeOrder({
+      instrumentType: 'CBBC',
+      symbol: '57176.HK',
+      underlyingSymbol: '1810.HK',
+      market: 'HK',
+      currency: 'HKD',
+    });
+    const orders = [
+      cbbc,
+      makeOrder({ ...cbbc, id: 2, broker: 'TIGER', quantity: 50, amount: 500 }),
+    ];
+    const events = [makeCashEvent({ settledQuantity: -100, amount: 200 })];
+    const contracts = computeContractSummaries(orders, events, new Map());
+    const [summary] = aggregateByUnderlying(contracts, events);
+    const campaigns = buildRoundTripCampaigns(
+      summary,
+      contracts,
+      orders,
+      events,
+    );
+    expect(campaigns).toHaveLength(2);
+    expect(campaigns.find((c) => c.broker === 'LONGPORT')).toMatchObject({
+      status: 'CLOSED',
+      maxQty: 100,
+      avgEntryPrice: 10,
+      tags: expect.arrayContaining(['打靶爆证强赎']),
+    });
+    expect(campaigns.find((c) => c.broker === 'TIGER')).toMatchObject({
+      status: 'OPEN',
+      maxQty: 50,
+      avgEntryPrice: 10,
+      initialCapital: 500,
+      tags: expect.not.arrayContaining(['打靶爆证强赎']),
+    });
+  });
+
   it('detects averaging down into losers and panic selling before rebound', () => {
     const orders: TradeOrder[] = [
       makeOrder({
@@ -169,13 +270,28 @@ describe('hindsight-review & multi-broker helpers', () => {
         feeTotal: 100,
       }),
     ];
-    const events = [makeCashEvent({})];
+    const events = [
+      makeCashEvent({}),
+      makeCashEvent({
+        id: 2,
+        symbol: '1810.HK',
+        eventType: 'DIVIDEND',
+        amount: 80,
+      }),
+      makeCashEvent({
+        id: 3,
+        symbol: '1810.HK',
+        eventType: 'DIVIDEND_FEE',
+        amount: -5,
+      }),
+    ];
 
     const contracts = computeContractSummaries(orders, events, new Map());
     const summary = aggregateByUnderlying(contracts, events)[0]!;
     const review = buildHindsightReview(summary, contracts, orders, events);
 
-    expect(summary.stockPnl).toBe(4900);
+    expect(summary.dividendNet).toBe(75);
+    expect(summary.stockPnl).toBe(4975);
     expect(summary.derivativePnl).toBeLessThan(-40000);
     expect(review.findings.map((f) => f.id)).toContain(
       'DERIVATIVE_WIPED_STOCK_GAIN',
@@ -184,7 +300,10 @@ describe('hindsight-review & multi-broker helpers', () => {
       (w) => w.id === 'WHATIF_NO_DERIVATIVES',
     );
     expect(noDeriv).toBeDefined();
-    expect(noDeriv!.simulatedPnl).toBe(4900);
+    expect(noDeriv!.simulatedPnl).toBe(4975);
+    expect(noDeriv!.simulatedPnl).toBe(
+      noDeriv!.actualPnl + noDeriv!.deltaAmount,
+    );
   });
 
   it('praises great escape when post-exit price crashes >30%', () => {

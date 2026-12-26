@@ -1,5 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { Config, QuoteContext } from 'longport';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { Config, QuoteContext, type SecurityQuote } from 'longport';
+import { BrokerConfigService } from '../broker-config/broker-config.service';
 
 type QuoteResult = {
   symbol: string;
@@ -23,6 +30,7 @@ export function formatDateTime(input: Date): string {
 }
 @Injectable()
 export class QuoteService {
+  private readonly logger = new Logger(QuoteService.name);
   private readonly cacheTtlMs = 60_000;
   private readonly nameCacheTtlMs = 24 * 60 * 60 * 1000;
   private readonly quoteCache = new Map<
@@ -39,83 +47,100 @@ export class QuoteService {
       value: string;
     }
   >();
-  private quoteCtx?: QuoteContext;
-  private quoteCtxPromise?: Promise<QuoteContext>;
+  private quoteCtx?: Promise<QuoteContext>;
 
-  private async getQuoteContext() {
-    if (this.quoteCtx) {
-      return this.quoteCtx;
-    }
+  constructor(private readonly brokerConfigService: BrokerConfigService) {
+    brokerConfigService.onConfigChanged((broker) => {
+      if (broker !== 'LONGPORT') return;
+      this.quoteCtx = undefined;
+      this.quoteCache.clear();
+      this.chineseNameCache.clear();
+    });
+  }
 
-    if (this.quoteCtxPromise) {
-      return this.quoteCtxPromise;
-    }
+  private async createQuoteContext() {
+    const { source, values } = this.brokerConfigService.getResolvedCredentials('LONGPORT');
+    const { appKey, appSecret, accessToken } = values;
+    const config =
+      source === 'DB' && appKey && appSecret && accessToken
+        ? new Config({ appKey, appSecret, accessToken, enablePrintQuotePackages: false })
+        : Config.fromEnv();
+    return QuoteContext.new(config);
+  }
 
-    const config = Config.fromEnv();
-    this.quoteCtxPromise = QuoteContext.new(config)
-      .then((quoteCtx) => {
-        this.quoteCtx = quoteCtx;
-        return quoteCtx;
-      })
-      .finally(() => {
-        this.quoteCtxPromise = undefined;
+  private getQuoteContext(): Promise<QuoteContext> {
+    if (!this.quoteCtx) {
+      // 共用连接中的 Promise；旧连接的失败不能清空热更新后的新连接。
+      const pending = this.createQuoteContext().catch(() => {
+        if (this.quoteCtx === pending) this.quoteCtx = undefined;
+        throw new ServiceUnavailableException('长桥行情连接失败，请检查凭证或稍后重试');
       });
+      this.quoteCtx = pending;
+    }
 
-    return this.quoteCtxPromise;
+    return this.quoteCtx;
   }
 
   /**
    * 获取“当前价”（港 / 美股统一）
    */
-  async getQuote(symbol: string): Promise<{
-    symbol: string;
-    price: number;
-    timestamp?: string;
-  }> {
-    const quotes = await this.getQuotes([symbol]);
-    const quote = quotes[0];
-
-    if (!quote) {
-      throw new Error(`No quote data for ${symbol}`);
-    }
-
+  async getQuote(symbol: string): Promise<QuoteResult> {
+    const [quote] = await this.getQuotes([symbol]);
+    if (!quote) throw new NotFoundException('未找到可用行情，请检查证券代码');
     return quote;
   }
 
   async getQuotes(symbols: string[]): Promise<QuoteResult[]> {
-    const uniqueSymbols = Array.from(
-      new Set(symbols.map((symbol) => symbol?.trim()).filter(Boolean)),
-    );
+    const uniqueSymbols = new Set<string>();
+    for (const symbol of symbols) {
+      const code = typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
+      if (!code) continue;
+      if (!/^\.?[A-Z0-9]+(?:[.-][A-Z0-9]+)*\.[A-Z]{2,6}$/.test(code)) {
+        this.logger.warn('跳过格式不正确的证券代码');
+        continue;
+      }
+      uniqueSymbols.add(code);
+    }
+    if (!uniqueSymbols.size) {
+      throw new BadRequestException('请提供有效的证券代码，如 1810.HK 或 AAPL.US');
+    }
     const now = Date.now();
-    const cachedQuotes: QuoteResult[] = [];
+    const quotes: QuoteResult[] = [];
     const missingSymbols: string[] = [];
 
     for (const symbol of uniqueSymbols) {
       const cached = this.quoteCache.get(symbol);
 
       if (cached && cached.expiresAt > now) {
-        cachedQuotes.push(cached.value);
+        quotes.push(cached.value);
       } else {
         missingSymbols.push(symbol);
       }
     }
 
     if (missingSymbols.length === 0) {
-      return cachedQuotes;
+      return quotes;
     }
 
-    const quoteCtx = await this.getQuoteContext();
-    const res = await quoteCtx.quote(missingSymbols);
-
-    if (!Array.isArray(res) || res.length === 0) {
-      throw new Error(`No quote data for ${missingSymbols.join(',')}`);
+    const context = this.getQuoteContext();
+    const quoteCtx = await context;
+    let res: SecurityQuote[];
+    try {
+      res = await quoteCtx.quote(missingSymbols);
+    } catch (error) {
+      if (/invalid symbol|unknown symbol|symbol not found|invalid security/i.test(String(error))) {
+        throw new BadRequestException('无效的证券代码');
+      }
+      throw new ServiceUnavailableException('长桥行情服务暂不可用');
     }
 
-    const freshQuotes = res.map((item) => {
+    for (const item of Array.isArray(res) ? res : []) {
+      if (!item?.symbol) continue;
       const price = this.extractCurrentPrice(item);
 
       if (price == null) {
-        throw new Error(`Cannot resolve price for ${item.symbol}`);
+        this.logger.warn(`跳过无有效价格的标的 ${item.symbol}`);
+        continue;
       }
 
       const value = {
@@ -124,15 +149,19 @@ export class QuoteService {
         timestamp: formatDateTime(item.timestamp),
       };
 
-      this.quoteCache.set(item.symbol, {
-        expiresAt: now + this.cacheTtlMs,
-        value,
-      });
+      if (context === this.quoteCtx) {
+        this.quoteCache.set(item.symbol, {
+          expiresAt: now + this.cacheTtlMs,
+          value,
+        });
+      }
+      quotes.push(value);
+    }
 
-      return value;
-    });
-
-    return [...cachedQuotes, ...freshQuotes];
+    if (!quotes.length) {
+      throw new NotFoundException('未找到可用行情，请检查证券代码');
+    }
+    return quotes;
   }
 
   /**
@@ -159,16 +188,21 @@ export class QuoteService {
 
     if (missing.length === 0) return result;
 
-    const quoteCtx = await this.getQuoteContext();
+    const context = this.getQuoteContext();
+    const quoteCtx = await context;
     const applyItems = (items: any[]) => {
       for (const item of items) {
-        const sym = String(item.symbol ?? '').trim().toUpperCase();
+        const sym = String(item.symbol ?? '')
+          .trim()
+          .toUpperCase();
         const cn = String(item.nameCn || item.nameHk || '').trim();
         if (!sym) continue;
-        this.chineseNameCache.set(sym, {
-          expiresAt: now + this.nameCacheTtlMs,
-          value: cn,
-        });
+        if (context === this.quoteCtx) {
+          this.chineseNameCache.set(sym, {
+            expiresAt: now + this.nameCacheTtlMs,
+            value: cn,
+          });
+        }
         if (cn) result.set(sym, cn);
       }
     };
@@ -197,25 +231,15 @@ export class QuoteService {
   /**
    * ⭐ 核心：统一取“当前价”
    */
-  private extractCurrentPrice(item: any): number | null {
-    // 1️⃣ 正常盘（港股 / 美股通用）
-    if (item.lastDone) {
-      return Number(item.lastDone);
-    }
-
-    // 2️⃣ 美股盘后
-    if (item.postMarketQuote?.lastDone) {
-      return Number(item.postMarketQuote.lastDone);
-    }
-
-    // 3️⃣ 美股盘前
-    if (item.preMarketQuote?.lastDone) {
-      return Number(item.preMarketQuote.lastDone);
-    }
-
-    // 4️⃣ 兜底：昨收
-    if (item.prevClose) {
-      return Number(item.prevClose);
+  private extractCurrentPrice(item: SecurityQuote): number | null {
+    for (const value of [
+      item.lastDone,
+      item.postMarketQuote?.lastDone,
+      item.preMarketQuote?.lastDone,
+      item.prevClose,
+    ]) {
+      const price = Number(value);
+      if (Number.isFinite(price) && price > 0) return price;
     }
 
     return null;

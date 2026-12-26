@@ -1,5 +1,6 @@
 import type {
   AccountType,
+  BrokerType,
   InstrumentType,
   TradeOrder,
 } from './entities/trade-order.entity';
@@ -24,6 +25,7 @@ export interface PnlEngineOptions {
 }
 
 export interface ContractSummary {
+  broker: BrokerType;
   accountType: AccountType;
   symbol: string;
   underlyingSymbol: string;
@@ -164,6 +166,14 @@ function isInWindow(timeMs: number, startMs?: number, endMs?: number): boolean {
   return true;
 }
 
+/** FIFO 与战役回放必须共用同一份券商、账户和合约维度。 */
+export function contractKey(
+  row: Pick<TradeOrder, 'broker' | 'accountType' | 'symbol'>,
+): string {
+  const account = row.accountType === 'SUB' ? 'SUB' : 'MAIN';
+  return `${row.broker || 'LONGPORT'}::${account}::${normalizeSymbol(row.symbol)}`;
+}
+
 /**
  * 第一步：仅扫描时间线得出当前仍有净持仓的合约代码，方便上层精准批量拉取行情
  */
@@ -199,10 +209,7 @@ export function computeContractSummaries(
   for (const o of orders) {
     const t = new Date(o.tradeTime).getTime();
     if (endMs !== undefined && t > endMs) continue;
-    const sym = normalizeSymbol(o.symbol);
-    const acc: AccountType = o.accountType === 'SUB' ? 'SUB' : 'MAIN';
-    const brk = o.broker || 'LONGPORT';
-    const key = `${brk}::${acc}::${sym}`;
+    const key = contractKey(o);
     allKeys.add(key);
     const list = ordersByKey.get(key) ?? [];
     list.push(o);
@@ -226,9 +233,7 @@ export function computeContractSummaries(
     ) {
       continue;
     }
-    const acc: AccountType = ev.accountType === 'SUB' ? 'SUB' : 'MAIN';
-    const brk = ev.broker || 'LONGPORT';
-    const key = `${brk}::${acc}::${sym}`;
+    const key = contractKey(ev);
     allKeys.add(key);
     const list = eventsByKey.get(key) ?? [];
     list.push(ev);
@@ -238,8 +243,11 @@ export function computeContractSummaries(
   const results: ContractSummary[] = [];
 
   for (const compositeKey of allKeys) {
-    const [, accountTypeRaw, symbol] = compositeKey.split('::');
-    const accountType = (accountTypeRaw === 'SUB' ? 'SUB' : 'MAIN') as AccountType;
+    const [broker, accountType, symbol] = compositeKey.split('::') as [
+      BrokerType,
+      AccountType,
+      string,
+    ];
     const symOrders = ordersByKey.get(compositeKey) ?? [];
     const symEvents = eventsByKey.get(compositeKey) ?? [];
 
@@ -543,6 +551,7 @@ export function computeContractSummaries(
     );
 
     results.push({
+      broker,
       accountType,
       symbol,
       underlyingSymbol,
@@ -615,6 +624,11 @@ export function aggregateByUnderlying(
     const derivativeContracts = list.filter((c) => c.instrumentType !== 'STOCK');
     const primaryStock = stockContracts[0];
     const primary = primaryStock ?? list[0];
+    const holdingQty = stockContracts.reduce((s, c) => s + c.holdingQty, 0);
+    const holdingCost = roundHalfUp(
+      stockContracts.reduce((s, c) => s + c.holdingCost, 0),
+      2,
+    );
 
     const displayName =
       primaryStock?.stockName ??
@@ -732,13 +746,12 @@ export function aggregateByUnderlying(
       splitResidualAmount,
       totalFee,
       shortInterest,
-      holdingQty: stockContracts.reduce((s, c) => s + c.holdingQty, 0),
-      holdingCost: roundHalfUp(
-        stockContracts.reduce((s, c) => s + c.holdingCost, 0),
-        2,
-      ),
-      avgHoldingPrice: primaryStock?.avgHoldingPrice ?? 0,
-      currentPrice: primaryStock?.currentPrice ?? 0,
+      holdingQty,
+      holdingCost,
+      avgHoldingPrice:
+        holdingQty !== 0 ? roundHalfUp(holdingCost / Math.abs(holdingQty), 4) : 0,
+      currentPrice:
+        stockContracts.find((c) => c.currentPrice > 0)?.currentPrice ?? 0,
       marketValue: roundHalfUp(
         stockContracts.reduce((s, c) => s + c.marketValue, 0),
         2,

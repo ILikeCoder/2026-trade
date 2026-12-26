@@ -1,4 +1,52 @@
-import type { InstrumentType, TradeCashEventItem } from '../types';
+import type {
+  BrokerType,
+  ContractSummary,
+  InstrumentType,
+  TradeCashEventItem,
+  TradeOrderItem,
+  UnderlyingSummary,
+} from '../types';
+
+const brokerNames: Record<BrokerType, string> = {
+  HSTONG: '华盛证券',
+  IBKR: '盈透证券',
+  LONGPORT: '长桥证券',
+  TIGER: '老虎证券',
+};
+
+export function brokerName(broker: BrokerType = 'LONGPORT') {
+  return brokerNames[broker] ?? broker;
+}
+
+export function contractKey(
+  r: Pick<ContractSummary, 'accountType' | 'broker' | 'symbol'>,
+) {
+  return `${r.broker || 'LONGPORT'}-${r.accountType || 'MAIN'}-${r.symbol}`;
+}
+
+export function orderKey(order: TradeOrderItem) {
+  return `${contractKey(order)}-${order.orderId}`;
+}
+
+export function hasExitComparison(
+  item: UnderlyingSummary,
+): item is UnderlyingSummary & {
+  lastExitPrice: number;
+  postExitChangePct: number;
+} {
+  return (
+    item.holdingQty === 0 &&
+    !item.derivativeOpenCount &&
+    Number.isFinite(item.lastExitPrice) &&
+    Number.isFinite(item.postExitChangePct)
+  );
+}
+
+export function assetPnlLabel(value: number) {
+  if (value > 0) return '全账户实盈';
+  if (value < 0) return '全账户实亏';
+  return '全账户资产净盈亏';
+}
 
 export function currencyPrefix(currency?: string): string {
   if (currency === 'HKD') return 'HK$';
@@ -42,7 +90,6 @@ export function formatPrice(value: null | number | string | undefined): string {
   if (value === null || value === undefined || value === '') return '-';
   const n = Number(value);
   if (Number.isNaN(n)) return String(value);
-  if (n === 0) return '0（到期归零）';
   if (Math.abs(n) < 1) {
     return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
   }
@@ -82,12 +129,13 @@ export function formatOptionSymbol(symbol: string): string {
   const match = main.match(/^([A-Z0-9]+)(\d{6})([CP])(\d+)$/i);
   if (!match) return symbol;
   const [, underlying, dateRaw, cp, strikeRaw] = match;
-  const expiry = `20${dateRaw!.slice(0, 2)}-${dateRaw!.slice(2, 4)}-${dateRaw!.slice(4, 6)}`;
+  if (!dateRaw || !cp || !strikeRaw) return symbol;
+  const expiry = `20${dateRaw.slice(0, 2)}-${dateRaw.slice(2, 4)}-${dateRaw.slice(4, 6)}`;
   const strike = Number(strikeRaw) / 1000;
   const strikeLabel = Number.isInteger(strike)
     ? String(strike)
     : strike.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-  return `${underlying} ${expiry} ${strikeLabel} ${cp!.toUpperCase() === 'C' ? 'Call' : 'Put'}`;
+  return `${underlying} ${expiry} ${strikeLabel} ${cp.toUpperCase() === 'C' ? 'Call' : 'Put'}`;
 }
 
 export function instrumentTagMeta(type?: InstrumentType): {
